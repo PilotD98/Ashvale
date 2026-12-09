@@ -178,3 +178,22 @@ button.mini { padding: 1px 7px; font-size: 12px; } button.mini.on { border-color
 .arow { display: flex; gap: 12px; align-items: center; padding: 8px 4px; border-bottom: 1px solid rgba(255,255,255,.05); }
 .arow .an { flex: 1; } .assign { display: flex; gap: 3px; }
 @media (max-width: 760px) { .skwrap { grid-template-columns: 1fr; } .skhead { grid-template-columns: 1fr; } .slots { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- the wider valley: combat text, poise, elites, events, runes ---------- */
+#floats { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ft { position: absolute; left: 0; top: 0; font: bold 19px Georgia, serif; color: #fff4dc; text-shadow: 0 0 3px #000, 0 2px 4px #000; white-space: nowrap; will-change: transform, opacity; }
+.ft.crit { color: #ffcf4a; font-size: 27px; }
+.ft.spell { color: #a8dcff; }
+.ft.stagger { color: #ffe9a8; font-size: 16px; letter-spacing: 2px; text-transform: uppercase; }
+#target .bar.poise { height: 3px; margin-top: 2px; border-top: 0; }
+#target-poise { height: 100%; background: #e8c060; transition: width .15s; }
+#target.stag .bar.poise { background: rgba(255, 233, 168, .5); }
+#target .tl { color: var(--dim); font-size: 11px; letter-spacing: 0; margin-right: 2px; }
+#target.elite #target-name { color: #ffd97a; }
+#target.elite #target-fill { background: linear-gradient(90deg, #b02a20, #d8862a); }
+.cm.event { color: #e9b8ff; font-size: 16px; text-shadow: 0 0 6px #000; }
+.qt.bounty .qn { color: #cfe6b8; }
+.buff.bad { border-color: #c84a3a; color: #ffb0a0; }
+.tmp { color: var(--gold); font-weight: bold; }
+.row.rune { opacity: .95; }
+.maplegend b { color: var(--gold); font-weight: normal; }

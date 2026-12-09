@@ -3,9 +3,10 @@ import { G } from './state.js';
 import { buildWorld, updateWorld, ground } from './world.js';
 import { initFx, updateFx, burst, flash } from './fx.js';
 import { createNPCs, updateNPCs, updateEnemies, damageEnemy } from './entities.js';
-import { newPlayer, buildViewModel, updatePlayer, startAttack, releaseAttack, useHotbar, shout, drinkPotion, damagePlayer, playerHit, toggleCrouch } from './player.js';
+import { newPlayer, buildViewModel, updatePlayer, startAttack, releaseAttack, useHotbar, shout, drinkPotion, quickHeal, quickDodge, damagePlayer, playerHit, toggleCrouch } from './player.js';
+import { updateEvents, triggerEvent } from './events.js';
 import { findInteractable, updateDiscovery, tickAutosave, save } from './logic.js';
-import { initUI, updateHUD, setPrompt, renderTitle, renderPause, openJournal, closeUI, lockPointer, chooseOption, notify } from './ui.js';
+import { initUI, updateHUD, setPrompt, renderTitle, renderPause, openJournal, closeUI, lockPointer, chooseOption, notify, updateFloats } from './ui.js';
 import { sfx } from './audio.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -21,7 +22,7 @@ renderer.shadowMap.enabled = !LOW; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.72;
 document.getElementById('game').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 480);
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 520);
 scene.add(camera);
 Object.assign(G, { renderer, scene, camera, low: LOW });
 // post-processing: subtle bloom on fire, magic and lit windows
@@ -81,6 +82,12 @@ const hooks = {
     } else if (p.kind === 'frost') {
       burst(pos, 0xd8f4ff, 8, 4, 0.4, 0.12, 2);
       if (hit === 'player') damagePlayer(p.dmg, p.src, 'frost');
+    } else if (p.kind === 'efire') {            // a cultist's firebolt
+      burst(pos, 0xff8a2a, 16, 6, 0.5, 0.18, 3); flash(pos, 0xff7a2a, 5, 0.3); sfx.boom();
+      if (hit === 'player') damagePlayer(p.dmg, p.src, 'fire');
+    } else if (p.kind === 'ice') {              // the player's Ice Spike
+      burst(pos, 0xd8f4ff, 18, 6, 0.5, 0.14, 2); flash(pos, 0x88ccff, 4, 0.25);
+      if (hit && hit !== 'player') { playerHit(hit, p.dmg, { color: 0xbfeaff, skill: 'destruction', spell: true }); hit.slowT = Math.max(hit.slowT, 4); }
     }
   },
 };
@@ -89,7 +96,7 @@ const hooks = {
 const canvas = renderer.domElement;
 const SENS = 0.0022;
 addEventListener('keydown', (e) => {
-  if (e.code === 'F5' || e.code === 'Tab' || e.code === 'F9') e.preventDefault();
+  if (e.code === 'F5' || e.code === 'Tab' || e.code === 'F9' || e.code === 'AltLeft') e.preventDefault();
   if (G.ui) {
     if (G.ui === 'dialogue' && /^Digit[1-9]$/.test(e.code)) { chooseOption(+e.code.slice(5) - 1); return; }
     if (e.code === 'Escape' && ['journal', 'dialogue', 'shop', 'victory', 'pause'].includes(G.ui)) { closeUI(); return; }
@@ -110,7 +117,8 @@ addEventListener('keydown', (e) => {
     case 'KeyC': case 'ControlLeft': toggleCrouch(); break;
     case 'KeyP': openJournal('magic'); break;
     case 'KeyZ': shout(); break;
-    case 'KeyQ': drinkPotion('healthPotion'); break;
+    case 'KeyQ': quickHeal(); break;
+    case 'KeyV': case 'AltLeft': quickDodge(); break;
     case 'KeyR': drinkPotion('magickaPotion'); break;
     case 'KeyI': case 'Tab': openJournal('inventory'); break;
     case 'KeyJ': openJournal('quests'); break;
@@ -165,10 +173,12 @@ function stepOnce(dt, render = true) {
     updateNPCs(dt);
     updateFx(wdt, hooks);
     updateDiscovery();
+    updateEvents(dt);
     tickAutosave(dt);
     G.interact = G.player.dead ? null : findInteractable();
     setPrompt(G.interact ? G.interact.label : '');
     updateHUD(dt);
+    updateFloats(dt);
     updateWorld(dt, G.player.pos);
   } else if (!G.running) {
     const t = performance.now() * 0.00004;
@@ -190,6 +200,6 @@ import * as PL from './player.js';
 import * as LG from './logic.js';
 import * as UIm from './ui.js';
 import * as EN from './entities.js';
-window.__mods = { PL, LG, UI: UIm, EN };
+window.__mods = { PL, LG, UI: UIm, EN, triggerEvent };
 // test hook: advance the simulation n frames and render once (used for automated screenshots)
 window.__step = (n = 1, dt = 0.05, render = true) => { for (let i = 0; i < n; i++) stepOnce(dt, render && i === n - 1); return render ? renderer.domElement.toDataURL('image/png') : null; };

@@ -52,4 +52,10 @@ export const sfx = {
   step: () => noise(0.05, 0.05, 300, 1),
   skill: () => { tone(587, 0.25, 'triangle', 0.1); tone(880, 0.35, 'triangle', 0.1, 1, 0.1); },
   ui: () => tone(800, 0.05, 'triangle', 0.08),
+  parry: () => { tone(1500, 0.22, 'triangle', 0.22, 0.8); tone(2200, 0.18, 'sine', 0.12, 0.9, 0.02); noise(0.1, 0.25, 4000, 3); },
+  heavy: () => { tone(140, 0.5, 'sawtooth', 0.14, 0.55); noise(0.35, 0.12, 500, 0.8, 'lowpass', 0.5); },
+  star: () => { tone(1800, 1.4, 'sine', 0.12, 0.25); noise(1.2, 0.2, 3000, 1, 'bandpass', 0.2); },
+  event: () => { [294, 392, 494].forEach((f, i) => tone(f, 0.7, 'triangle', 0.12, 1, i * 0.14)); },
+  forge: () => { tone(700, 0.18, 'square', 0.12, 0.6); noise(0.12, 0.3, 2500, 2); tone(520, 0.3, 'triangle', 0.1, 0.8, 0.22); noise(0.12, 0.3, 2500, 2, 'bandpass', 1, 0.22); },
+  mine: () => { noise(0.09, 0.3, 1800, 2); tone(320, 0.12, 'square', 0.08, 0.6); },
 };

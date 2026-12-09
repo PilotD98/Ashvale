@@ -65,7 +65,7 @@ function make(name, size, fn) {
   const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; t.needsUpdate = true;
   // separate linear grayscale height texture (for bumpMap on UV-mapped materials)
   const hd = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) { const h = data[i * 4 + 3]; hd[i * 4] = hd[i * 4 + 1] = hd[i * 4 + 2] = h; hd[i * 4 + 3] = 255; }
@@ -76,29 +76,37 @@ function make(name, size, fn) {
 
 // RGB in 0..1 (sRGB), A = height
 export const TEX = {
+  // Detail is kept below a quarter of the texel rate (planks are 1024 px because walls are seen up close),
+  // so they stay sharp up close without shimmering at a distance.
   grass: () => make('grass', 512, (u, v, o) => {
-    const low = fbm(u, v, 4, 4, 1), blades = fbm2(u, v, 128, 32, 3, 2), clump = fbm(u, v, 16, 3, 3);
-    const t = cl(low * 0.9 + clump * 0.3 - 0.1);
-    o[0] = mix(0.16, 0.36, t) + blades * 0.1; o[1] = mix(0.27, 0.45, t) + blades * 0.14; o[2] = mix(0.08, 0.14, t) + blades * 0.04;
-    const dry = sstep(0.6, 0.8, fbm(u, v, 8, 3, 9)); o[0] += dry * 0.12; o[1] += dry * 0.04;
-    o[3] = blades * 0.7 + clump * 0.3;
+    const low = fbm(u, v, 3, 4, 1), blades = fbm2(u, v, 96, 24, 4, 2), clump = fbm(u, v, 12, 4, 3), tuft = fbm(u, v, 40, 3, 4);
+    const t = cl(low * 0.8 + clump * 0.45 - 0.12), bl = sstep(0.3, 0.75, blades);
+    o[0] = mix(0.15, 0.33, t) + bl * 0.07; o[1] = mix(0.26, 0.44, t) + bl * 0.11; o[2] = mix(0.07, 0.13, t) + bl * 0.03;
+    // sun-dried patches, darker damp hollows and the odd clover-dark tuft
+    const dry = sstep(0.58, 0.8, fbm(u, v, 6, 4, 9)); o[0] += dry * 0.13; o[1] += dry * 0.06; o[2] += dry * 0.01;
+    const damp = sstep(0.6, 0.82, fbm(u, v, 5, 3, 17)); o[0] *= 1 - damp * 0.22; o[1] *= 1 - damp * 0.14; o[2] *= 1 - damp * 0.1;
+    const dk = sstep(0.62, 0.8, tuft); o[0] *= 1 - dk * 0.18; o[1] *= 1 - dk * 0.1;
+    o[3] = bl * 0.55 + clump * 0.3 + tuft * 0.15;
   }),
   dirt: () => make('dirt', 512, (u, v, o) => {
-    const n = fbm(u, v, 8, 5, 4), [f1, , id] = cell(u, v, 48, 5), peb = sstep(0.4, 0.22, f1) * (id > 0.72 ? 1 : 0) * (0.5 + n);
-    const fine = fbm(u, v, 64, 3, 6);
-    o[0] = 0.33 + n * 0.16 + fine * 0.05; o[1] = 0.25 + n * 0.12 + fine * 0.04; o[2] = 0.17 + n * 0.08 + fine * 0.03;
-    o[0] = mix(o[0], 0.42 + id * 0.12, peb * 0.6); o[1] = mix(o[1], 0.38 + id * 0.1, peb * 0.6); o[2] = mix(o[2], 0.33 + id * 0.08, peb * 0.6);
-    o[3] = n * 0.5 + fine * 0.2 + peb * 0.5;
+    const n = fbm(u, v, 6, 5, 4), [f1, , id] = cell(u, v, 40, 5), peb = sstep(0.4, 0.2, f1) * (id > 0.7 ? 1 : 0) * (0.5 + n);
+    const fine = fbm(u, v, 48, 3, 6), rut = sstep(0.55, 0.8, fbm2(u, v, 3, 24, 3, 7));
+    o[0] = 0.31 + n * 0.17 + fine * 0.05; o[1] = 0.235 + n * 0.125 + fine * 0.04; o[2] = 0.155 + n * 0.085 + fine * 0.03;
+    o[0] *= 1 - rut * 0.16; o[1] *= 1 - rut * 0.16; o[2] *= 1 - rut * 0.14;                      // cart ruts and puddled low spots
+    o[0] = mix(o[0], 0.44 + id * 0.12, peb * 0.65); o[1] = mix(o[1], 0.4 + id * 0.1, peb * 0.65); o[2] = mix(o[2], 0.35 + id * 0.08, peb * 0.65);
+    o[3] = cl(n * 0.5 + fine * 0.15 + peb * 0.5 - rut * 0.25);
   }),
   rock: () => make('rock', 512, (u, v, o) => {
-    const n = fbm(u, v, 4, 6, 7), r = 1 - Math.abs(fbm(u, v, 8, 5, 8) * 2 - 1);
-    const [f1, f2] = cell(u, v, 6, 9), crack = sstep(0.06, 0.0, f2 - f1);
-    const strata = Math.sin((v + n * 0.25) * Math.PI * 2 * 9) * 0.5 + 0.5;
-    let g = 0.36 + n * 0.22 + strata * 0.06 + r * 0.08 - crack * 0.22;
-    const lichen = sstep(0.62, 0.75, fbm(u, v, 8, 4, 10));
-    o[0] = g * 1.02; o[1] = g * 1.0; o[2] = g * 0.95;
-    o[0] = mix(o[0], 0.45, lichen * 0.5); o[1] = mix(o[1], 0.5, lichen * 0.5); o[2] = mix(o[2], 0.3, lichen * 0.5);
-    o[3] = cl(n * 0.5 + r * 0.4 + strata * 0.1 - crack * 0.6);
+    const n = fbm(u, v, 4, 6, 7), r = 1 - Math.abs(fbm(u, v, 6, 5, 8) * 2 - 1), r2 = 1 - Math.abs(fbm(u, v, 20, 4, 18) * 2 - 1);
+    const [f1, f2] = cell(u, v, 9, 9), crack = sstep(0.035, 0.0, f2 - f1) * (0.5 + n);
+    const strata = Math.sin((v + n * 0.3) * Math.PI * 2 * 11) * 0.5 + 0.5, fine = fbm(u, v, 64, 3, 19);
+    let g = 0.34 + n * 0.2 + strata * 0.07 + r * 0.09 + r2 * 0.05 + fine * 0.04 - crack * 0.2;
+    // mineral tint: warm iron staining in some bands, cool blue-grey elsewhere
+    const warm = sstep(0.5, 0.75, fbm(u, v, 5, 4, 20)), lichen = sstep(0.64, 0.78, fbm(u, v, 9, 4, 10)), moss = sstep(0.7, 0.85, fbm(u, v, 7, 4, 21)) * (1 - r);
+    o[0] = g * mix(0.98, 1.1, warm); o[1] = g * mix(1.0, 0.98, warm); o[2] = g * mix(1.03, 0.86, warm);
+    o[0] = mix(o[0], 0.5, lichen * 0.4); o[1] = mix(o[1], 0.52, lichen * 0.4); o[2] = mix(o[2], 0.36, lichen * 0.4);
+    o[0] = mix(o[0], 0.2, moss * 0.55); o[1] = mix(o[1], 0.3, moss * 0.55); o[2] = mix(o[2], 0.14, moss * 0.55);
+    o[3] = cl(n * 0.45 + r * 0.3 + r2 * 0.15 + strata * 0.1 - crack * 0.6);
   }),
   snow: () => make('snow', 256, (u, v, o) => {
     const n = fbm(u, v, 4, 5, 11), f = fbm(u, v, 32, 3, 12);
@@ -108,38 +116,49 @@ export const TEX = {
     const n = fbm(u, v, 4, 4, 13), rip = Math.sin((v * 12 + fbm(u, v, 4, 3, 14) * 3) * Math.PI * 2) * 0.5 + 0.5, f = fbm(u, v, 64, 2, 15);
     o[0] = 0.72 + n * 0.1 + f * 0.06; o[1] = 0.64 + n * 0.09 + f * 0.05; o[2] = 0.46 + n * 0.06 + f * 0.04; o[3] = rip * 0.5 + f * 0.5;
   }),
-  planks: () => make('planks', 512, (u, v, o) => {
-    const boards = 5, bu = u * boards, bi = Math.floor(bu), fu = bu - bi;
-    const id = h2(bi, 0, 21), seam = sstep(0.05, 0.0, Math.min(fu, 1 - fu));
-    const grain = fbm2(u, v + id, 160, 6, 4, 22);
-    const ring = Math.sin((u * 140 + fbm(u, v, 8, 3, 23) * 6) * 1.0) * 0.5 + 0.5;
-    const cross = Math.floor(v * 2 + id * 2) % 2 === 0 ? sstep(0.012, 0, Math.abs(((v * 2 + id * 2) % 1))) : 0;
-    let w = 0.36 + id * 0.12 + grain * 0.18 + ring * 0.04;
-    w *= 1 - seam * 0.7 - cross * 0.5;
-    o[0] = w * 1.02; o[1] = w * 0.84; o[2] = w * 0.66;
-    o[3] = cl(0.6 + grain * 0.3 - seam * 0.8 - cross * 0.5);
+  planks: () => make('planks', 1024, (u, v, o) => {
+    const boards = 8, bu = u * boards, bi = Math.floor(bu), fu = bu - bi;
+    const id = h2(bi, 0, 21), id2 = h2(bi, 3, 27), seam = sstep(0.045, 0.0, Math.min(fu, 1 - fu));
+    // long wavy grain that bends around the occasional knot
+    const kv = (v + id * 0.7) % 1, kd = Math.hypot((fu - 0.25 - id2 * 0.5) * 0.9, (kv - 0.5) * 5), knot = id > 0.55 ? sstep(0.16, 0.0, kd) : 0, bend = id > 0.55 ? sstep(0.6, 0.1, kd) : 0;
+    const grain = fbm2(u + bend * 0.012 * Math.sin(kv * 30), v + id, 96, 4, 4, 22), fine = fbm2(u, v + id2, 192, 12, 2, 24);
+    const cross = Math.floor(v * 2 + id * 2) % 2 === 0 ? sstep(0.01, 0, Math.abs(((v * 2 + id * 2) % 1))) : 0;
+    const weather = fbm(u, v, 5, 4, 25);
+    let w = 0.4 + id * 0.08 + (grain - 0.5) * 0.1 + (fine - 0.5) * 0.03 - knot * 0.16;
+    w *= 1 - seam * 0.55 - cross * 0.4;
+    // each board has its own tone; weathering greys the wood in patches
+    const grey = sstep(0.5, 0.8, weather) * 0.55;
+    o[0] = mix(w * (1.04 + id2 * 0.06), w * 0.92, grey); o[1] = mix(w * (0.84 + id2 * 0.03), w * 0.9, grey); o[2] = mix(w * (0.64 - id2 * 0.04), w * 0.86, grey);
+    // iron nail heads near the board ends
+    const nv = (v * 2 + id * 2) % 1, nail = sstep(0.05, 0.03, Math.hypot((fu - 0.5) * 0.6, (Math.min(nv, 1 - nv) - 0.04) * 4));
+    o[0] = mix(o[0], 0.16, nail * 0.8); o[1] = mix(o[1], 0.15, nail * 0.8); o[2] = mix(o[2], 0.15, nail * 0.8);
+    o[3] = cl(0.62 + (grain - 0.5) * 0.3 - seam * 0.85 - cross * 0.5 - knot * 0.25 + nail * 0.3);
   }),
   stone: () => make('stone', 512, (u, v, o) => {
     const rows = 6, rv = v * rows, ri = Math.floor(rv), fv = rv - ri;
     const off = h2(ri, 1, 31) * 0.8, cols = 4, cu = u * cols + off, ci = Math.floor(cu), fu = cu - ci;
-    const id = h2(mod(ci, cols), ri, 32);
+    const id = h2(mod(ci, cols), ri, 32), id2 = h2(mod(ci, cols), ri, 37);
     const edge = Math.min(fu, 1 - fu) * 0.9, edgev = Math.min(fv, 1 - fv);
-    const e = Math.min(edge * (cols / rows) * 1.6, edgev) + (fbm(u, v, 16, 3, 33) - 0.5) * 0.06;
+    const e = Math.min(edge * (cols / rows) * 1.6, edgev) + (fbm(u, v, 16, 3, 33) - 0.5) * 0.07;
     const mortar = sstep(0.05, 0.02, e);
-    const n = fbm(u, v, 16, 4, 34);
-    const g = 0.38 + id * 0.16 + n * 0.14;
-    o[0] = mix(g * 1.0, 0.5, mortar); o[1] = mix(g * 0.98, 0.48, mortar); o[2] = mix(g * 0.93, 0.43, mortar);
-    o[3] = cl(mix(0.55 + sstep(0, 0.2, e) * 0.35 + n * 0.1, 0.05, mortar));
+    const n = fbm(u, v, 14, 4, 34), pit = sstep(0.68, 0.8, fbm(u, v, 40, 3, 35));
+    const g = 0.37 + id * 0.17 + n * 0.14 - pit * 0.07;
+    // some blocks are warmer sandstone, and moss creeps along the lower joints
+    const moss = sstep(0.62, 0.8, fbm(u, v, 6, 4, 36)) * sstep(0.35, 0.0, fv) * 0.7;
+    o[0] = mix(g * (1.0 + id2 * 0.08), 0.5, mortar); o[1] = mix(g * 0.98, 0.48, mortar); o[2] = mix(g * (0.95 - id2 * 0.08), 0.43, mortar);
+    o[0] = mix(o[0], 0.2, moss); o[1] = mix(o[1], 0.3, moss); o[2] = mix(o[2], 0.14, moss);
+    o[3] = cl(mix(0.55 + sstep(0, 0.2, e) * 0.35 + n * 0.1 - pit * 0.15, 0.05, mortar));
   }),
   shingles: () => make('shingles', 512, (u, v, o) => {
     const rows = 12, rv = v * rows, ri = Math.floor(rv), fv = rv - ri;
     const cols = 10, cu = u * cols + (ri % 2) * 0.5, ci = Math.floor(cu), fu = cu - ci;
-    const id = h2(mod(ci, cols), mod(ri, rows), 41);
+    const id = h2(mod(ci, cols), mod(ri, rows), 41), id2 = h2(mod(ci, cols), mod(ri, rows), 47);
     const gap = sstep(0.06, 0.0, Math.min(fu, 1 - fu));
-    const n = fbm2(u, v, 64, 16, 3, 42);
+    const n = fbm2(u, v, 48, 12, 3, 42);
     const shade = 0.55 + fv * 0.45;
-    const g = (0.3 + id * 0.12 + n * 0.12) * shade * (1 - gap * 0.6);
-    o[0] = g * 1.1; o[1] = g * 0.85; o[2] = g * 0.7;
+    const g = (0.3 + id * 0.13 + n * 0.1) * shade * (1 - gap * 0.6) * (id2 > 0.92 ? 0.7 : 1);     // the odd dark, damp shingle
+    const moss = sstep(0.66, 0.82, fbm(u, v, 5, 4, 43)) * 0.6;
+    o[0] = mix(g * 1.1, 0.2, moss); o[1] = mix(g * 0.85, 0.3, moss); o[2] = mix(g * 0.7, 0.14, moss);
     o[3] = cl(fv * 0.8 + n * 0.2 - gap * 0.6);
   }),
   bark: () => make('bark', 256, (u, v, o) => {
@@ -245,8 +264,9 @@ export function triMat(kind, color = 0xffffff, o = {}) {
         vec3 b = pow(abs(n), vec3(4.0)); b /= (b.x + b.y + b.z);
         return texture2D(triMap, p.zy * triScale) * b.x + texture2D(triMap, p.xz * triScale) * b.y + texture2D(triMap, p.xy * triScale) * b.z;
       }`)
-      .replace('#include <map_fragment>', 'vec4 triC = triSample(vWPos, normalize(vWNorm)); diffuseColor.rgb *= triC.rgb * 1.6;')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = dBump(normal, triC.a, triBump);')
+      // a second, much larger sample breaks up the repeat on big walls and cliffs
+      .replace('#include <map_fragment>', 'vec3 triN = normalize(vWNorm); vec4 triC = triSample(vWPos, triN); float triMacro = triSample(vWPos * 0.13 + 3.7, triN).g; diffuseColor.rgb *= triC.rgb * 1.6 * mix(0.8, 1.2, smoothstep(0.22, 0.5, triMacro));')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = dBump(normal, triC.a, triBump * 0.55 * (1.0 - smoothstep(14.0, 70.0, length(vViewPosition))));')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= mix(1.08, 0.82, triC.a);');
   };
   m.customProgramCacheKey = () => 'tri';

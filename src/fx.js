@@ -71,12 +71,12 @@ export function spawnProjectile(o) {
   if (o.kind === 'arrow') {
     mesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.9), mat(0x5a3a1c, { basic: true }));
   } else {
-    const col = o.kind === 'fire' ? 0xff8a2a : 0x9fe4ff;
+    const col = o.kind === 'fire' || o.kind === 'efire' ? 0xff8a2a : 0x9fe4ff;
     mesh = new THREE.Mesh(sphereGeo, mat(col, { basic: true })); mesh.scale.setScalar(o.size ?? 0.3);
   }
   mesh.position.copy(o.pos); G.scene.add(mesh);
   const p = { ...o, mesh, vel: o.dir.clone().normalize().multiplyScalar(o.speed), life: o.life ?? 3 };
-  if (o.kind !== 'arrow') p.light = grabLight(o.kind === 'fire' ? 0xff7a2a : 0x88ccff, 3, p);
+  if (o.kind !== 'arrow') p.light = grabLight(o.kind === 'fire' || o.kind === 'efire' ? 0xff7a2a : 0x88ccff, 3, p);
   projectiles.push(p);
   return p;
 }
@@ -109,7 +109,7 @@ export function updateFx(dt, hooks) {
     if (p.grav) p.vel.y -= p.grav * dt;
     p.mesh.position.addScaledVector(p.vel, dt);
     if (p.kind === 'arrow') p.mesh.lookAt(p.mesh.position.clone().add(p.vel));
-    else if (Math.random() < 0.6) burst(p.mesh.position, p.kind === 'fire' ? 0xffb030 : 0xd8f4ff, 1, 1, 0.3, 0.12, -1);
+    else if (Math.random() < 0.6) burst(p.mesh.position, p.kind === 'fire' || p.kind === 'efire' ? 0xffb030 : 0xd8f4ff, 1, 1, 0.3, 0.12, -1);
     if (p.light) p.light.l.position.copy(p.mesh.position);
     const pos = p.mesh.position;
     let done = p.life <= 0;
@@ -120,4 +120,12 @@ export function updateFx(dt, hooks) {
     }
     if (done) endProjectile(p, i);
   }
+}
+
+// A meteor streaking down to `target` over `dur` seconds (purely visual; the fallen-star event times the landing).
+export function meteor(target, dur = 2.6) {
+  const from = target.clone().add(new THREE.Vector3(60, 110, -40));
+  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xcfe8ff).multiplyScalar(3) }));
+  mesh.scale.setScalar(0.9); mesh.position.copy(from); G.scene.add(mesh);
+  transients.push({ m: mesh, t: dur, max: dur, update: (k) => { mesh.position.lerpVectors(target, from, k); burst(mesh.position, 0xbfe6ff, 2, 3, 0.5, 0.3, 0); } });
 }

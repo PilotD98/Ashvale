@@ -1,7 +1,8 @@
 import { G } from './state.js';
-import { ITEMS, WEAPONS, ARMORS, ABILITIES, PERKS, SKILLS, STONES, QUESTS, LOCATIONS, xpForLevel } from './data.js';
-import { questText, questTargets, SHOP_STOCK, buy, sell, buyPerk, raiseAttr, save, load, hasSave, newGame, giveWeapon, giveArmor, buyPrice, sellPrice, entryBase } from './logic.js';
-import { drinkPotion, armorRating, abilityCost, maxSp, shoutCooldown, refreshWeaponLook, skill, skillXpNeeded, perkState, armorType } from './player.js';
+import { ITEMS, WEAPONS, ARMORS, ABILITIES, PERKS, SKILLS, STONES, QUESTS, LOCATIONS, BOUNTIES, WORLD_HALF, renownRank, xpForLevel } from './data.js';
+import { questText, questTargets, shopStock, shopTitle, setShop, fastTravel, buy, sell, buyPerk, raiseAttr, save, load, hasSave, newGame, giveWeapon, giveArmor, buyPrice, sellPrice, entryBase } from './logic.js';
+import { drinkPotion, armorRating, abilityCost, maxSp, shoutCooldown, refreshWeaponLook, skill, skillXpNeeded, perkState, armorType, temper, weaponBase, armorBase } from './player.js';
+import * as THREE from 'three';
 import { renderMapImage } from './world.js';
 import { sfx, initAudio } from './audio.js';
 import { wrapAngle } from './util.js';
@@ -46,6 +47,27 @@ export function banner(title, sub = '') {
 }
 export function damageFlash(k) { const d = $('damage-flash'); d.style.opacity = Math.max(+d.style.opacity || 0, 0.25 + k * 0.5); }
 
+// ---------------------------------------------------------------- floating combat text
+// Damage numbers and short callouts ("Staggered", "Parried") that rise from where a blow landed.
+const floats = [], FV = new THREE.Vector3();
+export function floatText(e, text, cls = '') {
+  const box = $('floats'); if (!box || floats.length > 40) return;
+  const el = document.createElement('div'); el.className = 'ft ' + cls; el.textContent = text; box.appendChild(el);
+  const h = e.def ? e.def.height : 1.6;
+  floats.push({ el, x: e.pos.x + (Math.random() - 0.5) * 0.6, y: e.pos.y + h * (typeof text === 'number' ? 0.9 : 1.15), z: e.pos.z + (Math.random() - 0.5) * 0.6, t: 0, life: typeof text === 'number' ? 0.9 : 1.3 });
+}
+export function updateFloats(dt) {
+  const w = innerWidth, h = innerHeight;
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i]; f.t += dt;
+    if (f.t >= f.life) { f.el.remove(); floats.splice(i, 1); continue; }
+    FV.set(f.x, f.y + f.t * 1.4, f.z).project(G.camera);
+    if (FV.z > 1 || FV.z < -1) { f.el.style.opacity = 0; continue; }
+    f.el.style.transform = `translate(-50%,-50%) translate(${((FV.x + 1) / 2 * w).toFixed(1)}px,${((1 - FV.y) / 2 * h).toFixed(1)}px) scale(${(f.t < 0.12 ? 0.7 + f.t * 4 : 1.18 - Math.min(0.18, (f.t - 0.12) * 0.6)).toFixed(2)})`;
+    f.el.style.opacity = Math.min(1, (f.life - f.t) * 3).toFixed(2);
+  }
+}
+
 // ---------------------------------------------------------------- HUD
 const last = {};
 function setW(id, frac) { const v = Math.max(0, Math.min(1, frac)); if (last[id] !== v) { last[id] = v; $(id).style.width = (v * 100).toFixed(1) + '%'; } }
@@ -64,8 +86,9 @@ export function updateHUD(dt) {
   G.targetT -= dt;
   const t = G.target;
   if (t && G.targetT > 0 && !t.dead) {
-    $('target').classList.add('show'); setT('target-name', esc(t.def.name) + (t.def.boss ? ' ☠' : ''));
-    setW('target-fill', t.hp / t.maxHp);
+    $('target').classList.add('show'); setT('target-name', `<span class="tl">Lv ${t.lvl || 1}</span> ${esc(t.name || t.def.name)}${t.def.boss ? ' ☠' : t.elite ? ' ★' : ''}`);
+    setW('target-fill', t.hp / t.maxHp); setW('target-poise', t.type === 'dragon' ? 0 : t.stunT > 0 ? 0 : t.poise / t.maxPoise);
+    const tc = (t.elite ? 'elite ' : '') + (t.stunT > 0 ? 'stag' : ''); if (last.tc !== tc) { last.tc = tc; $('target').className = 'show ' + tc; }
   } else $('target').classList.remove('show');
 
   // hotbar
@@ -78,7 +101,7 @@ export function updateHUD(dt) {
   });
   const scd = P.shoutCd / shoutCooldown();
   ab += `<div class="ab shout ${G.flags.shout ? '' : 'locked'}"><span class="k">Z</span><span class="i">${G.flags.shout ? '◎' : '🔒'}</span>${G.flags.shout && P.shoutCd > 0 ? `<div class="cd" style="height:${scd * 100}%"></div>` : ''}</div>`;
-  ab += `<div class="ab pot"><span class="k">Q</span><span class="i" style="color:#e55">⚱</span><span class="c">${G.inv.healthPotion || 0}</span></div>`;
+  ab += `<div class="ab pot"><span class="k">Q</span><span class="i" style="color:#e55">⚱</span><span class="c">${(G.inv.healthPotion || 0) + (G.inv.greaterHealth || 0)}</span></div>`;
   ab += `<div class="ab pot"><span class="k">R</span><span class="i" style="color:#59f">⚱</span><span class="c">${G.inv.magickaPotion || 0}</span></div>`;
   setT('abilities', ab);
 
@@ -91,6 +114,9 @@ export function updateHUD(dt) {
   if (P.invisT > 0) st += `<span class="buff">◐ Cloak ${Math.ceil(P.invisT)}s</span>`;
   if (P.wardT > 0) st += `<span class="buff">⛨ Ward ${Math.ceil(P.wardHp)}</span>`;
   if (P.stoneT > 0) st += `<span class="buff">🛡 Iron Will ${Math.ceil(P.stoneT)}s</span>`;
+  if (P.mightT > 0) st += `<span class="buff">⚔ Might ${Math.ceil(P.mightT)}s</span>`;
+  if (P.guardT > 0) st += `<span class="buff">⛰ Stone ${Math.ceil(P.guardT)}s</span>`;
+  if (P.burnT > 0) st += `<span class="buff bad">🔥 Burning</span>`;
   setT('status', st);
   const inv = P.invisT > 0; if (last.inv !== inv) { last.inv = inv; $('hud').classList.toggle('invis', inv); }
 
@@ -98,6 +124,8 @@ export function updateHUD(dt) {
   let qt = '';
   const ids = Object.keys(G.quests).filter(id => !G.quests[id].done).sort((a, b) => (b === 'main') - (a === 'main')).slice(0, 3);
   for (const id of ids) qt += `<div class="qt ${id === 'main' ? 'main' : ''}"><div class="qn">${esc(QUESTS[id].title)}</div><div class="qo">◇ ${esc(questText(id))}</div></div>`;
+  const bo = G.bounty, bd = bo && BOUNTIES.find(x => x.id === bo.id);
+  if (bd) qt += `<div class="qt bounty"><div class="qn">Bounty: ${esc(bd.title)}</div><div class="qo">◇ ${bo.n >= bd.n ? 'Collect your pay at a bounty board.' : `${bo.n}/${bd.n} · ${esc(bd.where)}`}</div></div>`;
   setT('quest-tracker', qt);
 
   // clock
@@ -121,17 +149,18 @@ function drawCompass() {
   for (const k in LOCATIONS) {
     const L = LOCATIONS[k], dx = L.x - P.pos.x, dz = L.z - P.pos.z, dist = Math.hypot(dx, dz);
     if (dist < 8) continue;
-    if (G.flags.discovered[k] ? dist < 260 : dist < 110) place(Math.atan2(dx, -dz), L.icon, G.flags.discovered[k] ? 'loc' : 'loc undisc');
+    if (G.flags.discovered[k] ? dist < 300 : dist < 120) place(Math.atan2(dx, -dz), L.icon, G.flags.discovered[k] ? 'loc' : 'loc undisc');
   }
   for (const q of questTargets()) {
     const dx = q.x - P.pos.x, dz = q.z - P.pos.z;
     if (Math.hypot(dx, dz) < 4) continue;
     place(Math.atan2(dx, -dz), '▼', 'quest');
   }
+  for (const m of G.markers) { const dx = m.x - P.pos.x, dz = m.z - P.pos.z; if (Math.hypot(dx, dz) > 4) place(Math.atan2(dx, -dz), m.icon, 'event'); }
   for (const e of G.enemies) {
     if (e.dead || e.state !== 'chase') continue;
     const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z;
-    if (Math.hypot(dx, dz) < 60) place(Math.atan2(dx, -dz), '•', 'enemy');
+    if (Math.hypot(dx, dz) < 60) place(Math.atan2(dx, -dz), e.elite || e.def.boss ? '◆' : '•', 'enemy');
   }
   $('compass-strip').innerHTML = html;
 }
@@ -155,7 +184,7 @@ const handlers = {
   assign: (arg) => { const [id, slot] = arg.split(':'); const hb = G.player.hotbar; const old = hb.indexOf(id); if (old >= 0) hb[old] = null; hb[+slot] = id; renderJournal(); },
   unassign: (slot) => { G.player.hotbar[+slot] = null; renderJournal(); },
   attr: (a) => raiseAttr(a),
-  buy: (i) => buy(SHOP_STOCK[+i]),
+  buy: (i) => buy(shopStock()[+i]),
   sell: (id) => sell(id),
   opt: (i) => chooseOption(+i),
   resume: () => closeUI(),
@@ -188,7 +217,7 @@ function renderJournal() {
   if (journalTab === 'quests') body = questsHTML();
   if (journalTab === 'skills') body = skillsHTML();
   if (journalTab === 'magic') body = magicHTML();
-  if (journalTab === 'map') body = `<div class="mapwrap"><canvas id="mapcv" width="620" height="620"></canvas><div class="maplegend">▼ quest objective &nbsp; ➤ you &nbsp; Undiscovered places stay hidden until found.</div></div>`;
+  if (journalTab === 'map') body = `<div class="mapwrap"><canvas id="mapcv" width="620" height="620"></canvas><div class="maplegend">▼ quest objective &nbsp; ➤ you &nbsp; ✦ ☠ ⚖ events &nbsp;·&nbsp; <b>Click a place you have discovered to travel there.</b></div></div>`;
   showPanel(`<div class="journal"><div class="tabs">${tabs.map(([id, n, k]) => `<button data-act="tab" data-arg="${id}" class="${journalTab === id ? 'on' : ''}">${n} <small>${k}</small></button>`).join('')}
     <button class="x" data-act="close">✕</button></div><div class="jbody">${body}</div></div>`, 'wide');
   if (journalTab === 'map') drawMap();
@@ -197,14 +226,20 @@ function renderJournal() {
 function invHTML() {
   const P = G.player;
   let w = '', a = '', it = '';
-  for (const id of G.owned.weapons) w += `<div class="row ${G.equip.weapon === id ? 'eq' : ''}"><span>${WEAPONS[id].name}</span><span class="dim">${WEAPONS[id].dmg} dmg</span>${G.equip.weapon === id ? '<em>equipped</em>' : `<button data-act="eqw" data-arg="${id}">Equip</button>`}</div>`;
-  for (const id of G.owned.armors) a += `<div class="row ${G.equip.armor === id ? 'eq' : ''}"><span>${ARMORS[id].name}</span><span class="dim">${ARMORS[id].armor} armor</span>${G.equip.armor === id ? '<em>equipped</em>' : `<button data-act="eqa" data-arg="${id}">Equip</button>`}</div>`;
-  const ids = Object.keys(G.inv).filter(k => G.inv[k] > 0);
+  const plus = (n) => (n ? ` <b class="tmp">+${n}</b>` : '');
+  for (const id of G.owned.weapons) w += `<div class="row ${G.equip.weapon === id ? 'eq' : ''}"><span>${WEAPONS[id].name}${plus(temper('w', id))}</span><span class="dim">${Math.round(weaponBase(id))} dmg${WEAPONS[id].note ? ' · ' + WEAPONS[id].note : ''}</span>${G.equip.weapon === id ? '<em>equipped</em>' : `<button data-act="eqw" data-arg="${id}">Equip</button>`}</div>`;
+  for (const id of G.owned.armors) a += `<div class="row ${G.equip.armor === id ? 'eq' : ''}"><span>${ARMORS[id].name}${plus(temper('a', id))}</span><span class="dim">${Math.round(armorBase(id))} armor${ARMORS[id].type !== 'none' ? ' · ' + ARMORS[id].type : ''}</span>${G.equip.armor === id ? '<em>equipped</em>' : `<button data-act="eqa" data-arg="${id}">Equip</button>`}</div>`;
+  const rune = (slot) => `<div class="row rune"><span>${slot === 'weapon' ? 'Weapon' : 'Armor'} rune</span><span class="dim small">${G.runes[slot] ? `<b>${ITEMS[G.runes[slot]].name}</b> · ${esc(ITEMS[G.runes[slot]].desc.replace(/^\w+ rune: /, ''))}` : 'empty'}</span></div>`;
+  const order = { potion: 0, rune: 1, misc: 2, quest: 3 };
+  const ids = Object.keys(G.inv).filter(k => G.inv[k] > 0 && ITEMS[k]).sort((x, y) => order[ITEMS[x].kind] - order[ITEMS[y].kind]);
   for (const id of ids) {
     const d = ITEMS[id];
-    it += `<div class="row"><span>${d.name} <b>×${G.inv[id]}</b></span><span class="dim small">${d.desc}</span>${d.kind === 'potion' ? `<button data-act="use" data-arg="${id}">Use</button>` : d.kind === 'quest' ? '<em>quest</em>' : ''}</div>`;
+    it += `<div class="row"><span>${d.name} <b>×${G.inv[id]}</b></span><span class="dim small">${d.desc}</span>${d.kind === 'potion' ? `<button data-act="use" data-arg="${id}">Use</button>` : d.kind === 'quest' ? '<em>quest</em>' : d.kind === 'rune' ? '<em>rune</em>' : ''}</div>`;
   }
-  return `<div class="cols"><div><h3>Weapons</h3>${w}<h3>Armor</h3>${a}</div><div><h3>Items <span class="gold">◉ ${G.gold} gold</span></h3>${it || '<p class="dim">Your pack is empty.</p>'}</div></div>`;
+  const rn = G.flags.renown || 0;
+  return `<div class="cols"><div><h3>Weapons</h3>${w}<h3>Armor</h3>${a}<h3>Runes</h3>${rune('weapon')}${rune('armor')}
+    <p class="dim small">Brenna tempers gear with iron ore. Old Hilde sets runes. Elites (★) and champions carry runes.</p></div>
+    <div><h3>Items <span class="gold">◉ ${G.gold} gold</span> <span class="dim small" style="margin-left:10px">Renown: ${renownRank(rn)}</span></h3>${it || '<p class="dim">Your pack is empty.</p>'}</div></div>`;
 }
 
 function questsHTML() {
@@ -212,11 +247,13 @@ function questsHTML() {
   const active = ids.filter(id => !G.quests[id].done).sort((a, b) => (b === 'main') - (a === 'main'));
   const done = ids.filter(id => G.quests[id].done);
   let h = '<h3>Active</h3>';
-  if (!active.length) h += '<p class="dim">No active quests. Talk to the people of Ashvale.</p>';
+  if (!active.length) h += '<p class="dim">No active quests. Talk to the people of Ashvale and Brindleford, or take a contract from a bounty board.</p>';
+  const bo = G.bounty, bd = bo && BOUNTIES.find(x => x.id === bo.id);
+  if (bd) h += `<div class="quest"><div class="qn">Bounty: ${esc(bd.title)} <small>CONTRACT</small></div><div class="qs">◇ ${bo.n >= bd.n ? 'Collect your pay at a bounty board.' : `${bo.n}/${bd.n}. Look in ${esc(bd.where)}.`}</div></div>`;
   for (const id of active) {
     const q = G.quests[id], def = QUESTS[id];
     h += `<div class="quest ${def.main ? 'main' : ''}"><div class="qn">${def.title}${def.main ? ' <small>MAIN</small>' : ''}</div>`;
-    for (let s = 0; s < q.stage; s++) h += `<div class="qs done">✓ ${esc(def.stages[s].text.replace(' ({n}/5)', '').replace(' ({n}/3)', ''))}</div>`;
+    for (let s = 0; s < q.stage; s++) h += `<div class="qs done">✓ ${esc(def.stages[s].text.replace(/ \(\{n\}\/\d+\)/, ''))}</div>`;
     h += `<div class="qs">◇ ${esc(questText(id))}</div></div>`;
   }
   if (done.length) { h += '<h3>Completed</h3>'; for (const id of done) h += `<div class="quest done"><div class="qn">✓ ${QUESTS[id].title}</div></div>`; }
@@ -257,7 +294,7 @@ function skillsHTML() {
   }
   const at = armorType();
   return `<div class="skhead"><div><b>Level ${P.level}</b> <span class="dim small">${Math.floor(P.xp)} / ${xpForLevel(P.level)} XP</span><div class="xpbar"><div style="width:${P.xp / xpForLevel(P.level) * 100}%"></div></div></div>
-      <div class="stats3"><span>Health <b>${P.maxHp}</b></span><span>Magicka <b>${P.maxMp}</b></span><span>Stamina <b>${maxSp()}</b></span><span>Armor <b>${armorRating()}</b> <small class="dim">${at === 'none' ? '' : at}</small></span><span>Blessing <b>${G.flags.stone ? STONES[G.flags.stone].name.replace('The ', '') : '—'}</b></span></div>
+      <div class="stats3"><span>Health <b>${P.maxHp}</b></span><span>Magicka <b>${P.maxMp}</b></span><span>Stamina <b>${maxSp()}</b></span><span>Armor <b>${armorRating()}</b> <small class="dim">${at === 'none' ? '' : at}</small></span><span>Blessing <b>${G.flags.stone ? STONES[G.flags.stone].name.replace('The ', '') : '—'}</b></span><span>Renown <b>${renownRank(G.flags.renown || 0)}</b></span></div>
       <div class="pts">Perk points <b>${P.perkPts}</b></div></div>${attr}
     <div class="skwrap"><div class="sklist">${list}</div>
       <div class="tree"><div class="treettl" style="color:${SKILLS[selSkill].color}">${SKILLS[selSkill].name} <span>${P.skills[selSkill].lvl}</span></div>
@@ -283,23 +320,27 @@ function magicHTML() {
   const locked = Object.keys(ABILITIES).filter(id => !P.spells[id]).map(id => ABILITIES[id].name);
   return `<h3>Hotbar</h3><div class="slots">${slots}</div>
     <h3>Known spells & powers</h3><p class="dim small">Click a number to put an ability on that hotbar key.</p>${rows}
-    <h3>Shout</h3><div class="arow"><span class="i">◎</span><div class="an"><b>Unrelenting Force</b> <span class="dim small">[Z] · ${shoutCooldown()}s cooldown</span><br><span class="small">${G.flags.shout ? 'Staggers enemies and forces flying dragons to land.' : 'Learn it from a Word Wall.'}</span></div></div>
+    <h3>Shout</h3><div class="arow"><span class="i">◎</span><div class="an"><b>Unrelenting Force${G.flags.shout2 ? ' II' : ''}</b> <span class="dim small">[Z] · ${shoutCooldown()}s cooldown</span><br><span class="small">${G.flags.shout ? 'Staggers enemies and forces flying dragons to land.' + (G.flags.shout2 ? ' Two Words: harder, farther, sooner.' : ' A second Word is carved somewhere in the valley.') : 'Learn it from a Word Wall.'}</span></div></div>
     ${locked.length ? `<p class="dim small">Still to discover: ${locked.join(', ')}. Unlock them in the Skills perk trees, or from Old Hilde.</p>` : ''}`;
 }
 
 function drawMap() {
   const cv = $('mapcv'); if (!cv) return;
   if (!mapImg) mapImg = renderMapImage(620);
-  const ctx = cv.getContext('2d'), S = cv.width, k = S / 600;
+  const ctx = cv.getContext('2d'), S = cv.width, k = S / (WORLD_HALF * 2);
   ctx.drawImage(mapImg, 0, 0);
-  const tx = (x) => (x + 300) * k, tz = (z) => (z + 300) * k;
-  ctx.font = 'bold 13px Georgia, serif'; ctx.textAlign = 'center';
+  const tx = (x) => (x + WORLD_HALF) * k, tz = (z) => (z + WORLD_HALF) * k;
+  ctx.font = 'bold 12px Georgia, serif'; ctx.textAlign = 'center';
   for (const id in LOCATIONS) {
     if (!G.flags.discovered[id]) continue;
     const L = LOCATIONS[id];
-    ctx.fillStyle = '#1b1610'; ctx.beginPath(); ctx.arc(tx(L.x), tz(L.z), 9, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1b1610'; ctx.beginPath(); ctx.arc(tx(L.x), tz(L.z), 8, 0, 7); ctx.fill();
     ctx.fillStyle = '#f2e3c0'; ctx.fillText(L.icon, tx(L.x), tz(L.z) + 4.5);
-    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3; ctx.strokeText(L.name, tx(L.x), tz(L.z) - 13); ctx.fillText(L.name, tx(L.x), tz(L.z) - 13);
+    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3; ctx.strokeText(L.name, tx(L.x), tz(L.z) - 12); ctx.fillText(L.name, tx(L.x), tz(L.z) - 12);
+  }
+  for (const m of G.markers) {
+    ctx.fillStyle = '#2a1030'; ctx.beginPath(); ctx.arc(tx(m.x), tz(m.z), 8, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd0ff'; ctx.fillText(m.icon, tx(m.x), tz(m.z) + 4.5);
   }
   for (const q of questTargets()) {
     ctx.fillStyle = '#ffcc33'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
@@ -311,6 +352,15 @@ function drawMap() {
   ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.restore();
   ctx.fillStyle = '#f2e3c0'; ctx.font = 'bold 18px Georgia'; ctx.fillText('N', S / 2, 20);
+  // fast travel: click a discovered place
+  const near = (ev) => {
+    const r = cv.getBoundingClientRect(), mx = (ev.clientX - r.left) * (S / r.width), mz = (ev.clientY - r.top) * (S / r.height);
+    let best = null, bd = 16;
+    for (const id in LOCATIONS) { if (!G.flags.discovered[id]) continue; const d = Math.hypot(tx(LOCATIONS[id].x) - mx, tz(LOCATIONS[id].z) - mz); if (d < bd) { bd = d; best = id; } }
+    return best;
+  };
+  cv.onmousemove = (ev) => { cv.style.cursor = near(ev) ? 'pointer' : 'default'; };
+  cv.onclick = (ev) => { const id = near(ev); if (id && fastTravel(id)) closeUI(); };
 }
 
 // ---------------------------------------------------------------- dialogue
@@ -329,21 +379,21 @@ export function chooseOption(i) {
 }
 
 // ---------------------------------------------------------------- shop
-export function openShop() { openUI('shop'); renderShop(); }
+export function openShop(id = 'ysolde') { setShop(id); openUI('shop'); renderShop(); }
 function renderShop() {
   let b = '', s = '';
-  SHOP_STOCK.forEach((e, i) => {
+  shopStock().forEach((e, i) => {
     const d = e.kind === 'item' ? ITEMS[e.id] : e.kind === 'weapon' ? WEAPONS[e.id] : ARMORS[e.id];
     const owned = (e.kind === 'weapon' && G.owned.weapons.includes(e.id)) || (e.kind === 'armor' && G.owned.armors.includes(e.id));
-    const stat = e.kind === 'weapon' ? `${d.dmg} dmg` : e.kind === 'armor' ? `${d.armor} armor` : d.desc;
+    const stat = e.kind === 'weapon' ? `${d.dmg} dmg${d.note ? ' · ' + d.note : ''}` : e.kind === 'armor' ? `${d.armor} armor · ${d.type}` : d.desc;
     const pr = buyPrice(entryBase(e));
     b += `<div class="row"><span>${d.name}</span><span class="dim small">${stat}</span>${owned ? '<em>owned</em>' : `<button data-act="buy" data-arg="${i}" ${G.gold < pr ? 'disabled' : ''}>◉ ${pr}</button>`}</div>`;
   });
   for (const id in G.inv) {
-    const d = ITEMS[id]; if (!G.inv[id] || d.kind === 'quest') continue;
+    const d = ITEMS[id]; if (!d || !G.inv[id] || d.kind === 'quest') continue;
     s += `<div class="row"><span>${d.name} <b>×${G.inv[id]}</b></span><button data-act="sell" data-arg="${id}">Sell ◉ ${sellPrice(d.sell)}</button></div>`;
   }
-  showPanel(`<div class="journal"><div class="tabs"><span class="ttl">Ysolde's Goods</span><span class="gold">◉ ${G.gold} gold</span><span class="dim small" style="margin-left:12px">Speech ${skill('speech')}</span><button class="x" data-act="close">✕</button></div>
+  showPanel(`<div class="journal"><div class="tabs"><span class="ttl">${esc(shopTitle())}</span><span class="gold">◉ ${G.gold} gold</span><span class="dim small" style="margin-left:12px">Speech ${skill('speech')}</span><button class="x" data-act="close">✕</button></div>
     <div class="jbody"><div class="cols"><div><h3>Buy</h3>${b}</div><div><h3>Sell</h3>${s || '<p class="dim">Nothing to sell.</p>'}</div></div></div></div>`, 'wide');
 }
 
@@ -353,7 +403,7 @@ export function renderTitle() {
   $('hud').classList.add('hidden');
   showPanel(`<div class="title"><div class="logo">ASHVALE</div><div class="subtitle">The Dragon of Frostspire</div>
     <div class="menu">${hasSave() ? '<button data-act="continue">Continue</button>' : ''}<button data-act="start">New Game</button><button data-act="controls">Controls</button><button data-act="gfx">Graphics: ${G.low ? 'Low' : 'High'}</button></div>
-    <p class="dim small">A first-person fantasy RPG · Saves in your browser</p></div>`, 'full');
+    <p class="dim small">A first-person fantasy RPG · Saves in your browser · v2.0 "The Wider Valley"</p></div>`, 'full');
 }
 export function renderPause() {
   openUI('pause');
@@ -365,9 +415,9 @@ function renderControls(from) {
   const back = from === 'title' ? 'title' : 'pause';
   showPanel(`<div class="title small"><div class="logo">Controls</div><div class="controls">
     <div><b>W A S D</b> Move</div><div><b>Mouse</b> Look</div><div><b>Shift</b> Sprint</div><div><b>Space</b> Jump</div>
-    <div><b>Left Click</b> Attack (hold: power attack)</div><div><b>Right Click</b> Block</div><div><b>1 – 8</b> Hotbar spells & powers</div><div><b>Z</b> Shout</div><div><b>C / Ctrl</b> Sneak</div><div><b>P</b> Magic & hotbar</div>
+    <div><b>Left Click</b> Attack (hold: power attack)</div><div><b>Right Click</b> Block (tap just before a hit: parry)</div><div><b>V / Left Alt</b> Sidestep</div><div><b>1 – 8</b> Hotbar spells & powers</div><div><b>Z</b> Shout</div><div><b>C / Ctrl</b> Sneak</div><div><b>P</b> Magic & hotbar</div>
     <div><b>E</b> Talk / Loot / Use</div><div><b>Q / R</b> Health / Magicka potion</div><div><b>I</b> Inventory</div><div><b>J</b> Quests</div>
-    <div><b>K</b> Skills & perk trees</div><div><b>M</b> Map</div><div><b>F5</b> Quick save</div><div><b>Esc</b> Pause</div></div>
+    <div><b>K</b> Skills & perk trees</div><div><b>M</b> Map (click a place to travel)</div><div><b>F5</b> Quick save</div><div><b>Esc</b> Pause</div></div>
     <div class="menu"><button data-act="back" data-arg="${back}">Back</button></div></div>`, 'full dim');
   G.ui = from;
 }
@@ -381,7 +431,7 @@ export function showDeath() {
 export function showVictory() {
   openUI('victory');
   showPanel(`<div class="title small"><div class="logo">Dragonslayer</div><div class="subtitle">Vyrmathax is dead and Ashvale is safe.</div>
-    <p>Your legend is written — but the valley is still yours to explore. Finish your side quests, hunt the wilds, and find every chest.</p>
+    <p>Your legend is written, but the valley is far bigger than Frostspire. Greywatch Keep, Mirefen, Stormcall Shrine and Frostmaw's Den are still out there, and the bounty boards never run dry.</p>
     <div class="menu"><button data-act="victoryok">Continue Exploring</button></div></div>`, 'full dim');
 }
 

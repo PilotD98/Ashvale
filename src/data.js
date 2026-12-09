@@ -10,15 +10,30 @@ export const LOCATIONS = {
   lake:       { name: 'Silverpine Lake', x: -110, z: 70, r: 42, icon: '≈' },
   tower:      { name: 'Old Watchtower', x: -40, z: 150, r: 20, icon: '♜' },
   cabin:      { name: "Hunter's Cabin", x: 200, z: 40, r: 16, icon: '⌂' },
+  // ---- the wider valley
+  wreck:      { name: 'Broken Wagon', x: 250, z: 58, r: 12, icon: '✖' },
+  brindle:    { name: 'Brindleford', x: 305, z: 70, r: 34, icon: '⌂' },
+  mine:       { name: 'Stormcrag Mine', x: 320, z: -70, r: 26, icon: '⚒' },
+  den:        { name: "Frostmaw's Den", x: 295, z: -290, r: 24, icon: '❄' },
+  greywatch:  { name: 'Greywatch Keep', x: 30, z: 315, r: 36, icon: '♜' },
+  mire:       { name: 'Mirefen', x: -290, z: 190, r: 44, icon: '≈' },
+  blackroot:  { name: 'Blackroot Circle', x: -330, z: 275, r: 22, icon: '☠' },
+  stormcall:  { name: 'Stormcall Shrine', x: -310, z: -290, r: 20, icon: '᛭' },
 };
+// Rough danger rating by region, used for bounties and the map legend.
+export const WORLD_HALF = 440, WORLD_RIM = 368;
 
 // Roads radiate from Ashvale's well. Each is a polyline of [x,z] points.
 export const ROADS = [
   [[0, 0], [60, 40], [130, 120]],
   [[0, 0], [-60, -50], [-150, -120], [-95, -170], [-60, -195]],
-  [[0, 0], [-20, 80], [-40, 150]],
+  [[0, 0], [-20, 80], [-40, 150], [-10, 235], [30, 315]],
   [[0, 0], [70, -55], [120, -110]],
-  [[0, 0], [100, 20], [200, 40]],
+  [[0, 0], [100, 20], [200, 40], [250, 58], [305, 70]],
+  // branch roads (these do not start at the village)
+  [[305, 70], [325, 0], [320, -70], [335, -180], [295, -290]],
+  [[-40, 150], [-160, 172], [-290, 190], [-330, 275]],
+  [[-150, -120], [-240, -205], [-310, -290]],
 ];
 
 export const ITEMS = {
@@ -32,13 +47,32 @@ export const ITEMS = {
   frostbloom:    { name: 'Frostbloom', sell: 5, kind: 'misc', desc: 'A pale blue flower that is cold to the touch.' },
   amulet:        { name: "Brenna's Amulet", kind: 'quest', desc: 'A silver amulet with a hammer motif.' },
   dragonstone:   { name: 'Dragonstone', kind: 'quest', desc: 'A carved stone map marking a dragon lair.' },
+  // ---- the wider valley
+  greaterHealth: { name: 'Greater Health Potion', price: 90, sell: 35, kind: 'potion', desc: 'Restores 150 health.' },
+  elixirMight:   { name: 'Elixir of Might', price: 140, sell: 50, kind: 'potion', desc: 'Weapon and spell damage +30% for 90 seconds.' },
+  elixirStone:   { name: 'Elixir of Stone', price: 140, sell: 50, kind: 'potion', desc: 'Take 30% less damage for 90 seconds.' },
+  ironOre:       { name: 'Iron Ore', sell: 8, kind: 'misc', desc: 'Brenna tempers weapons and armor with this.' },
+  starmetal:     { name: 'Starmetal', sell: 120, kind: 'misc', desc: 'Sky-iron from a fallen star. Needed for the finest tempering.' },
+  direPelt:      { name: 'Dire Wolf Pelt', sell: 28, kind: 'misc', desc: 'Black, coarse and twice the size of a wolf pelt.' },
+  mireshroom:    { name: 'Mireshroom', sell: 7, kind: 'misc', desc: 'A violet cap that grows in the fen. Used in elixirs.' },
+  runeFlame:     { name: 'Rune of Flame', sell: 90, kind: 'rune', slot: 'weapon', desc: 'Weapon rune: blows burn for extra fire damage.' },
+  runeFrost:     { name: 'Rune of Frost', sell: 90, kind: 'rune', slot: 'weapon', desc: 'Weapon rune: blows chill and slow.' },
+  runeLeech:     { name: 'Rune of Leeching', sell: 110, kind: 'rune', slot: 'weapon', desc: 'Weapon rune: heal for 8% of melee damage dealt.' },
+  runeGuard:     { name: 'Rune of Warding', sell: 90, kind: 'rune', slot: 'armor', desc: 'Armor rune: +22 armor rating.' },
+  runeVigor:     { name: 'Rune of Vigor', sell: 90, kind: 'rune', slot: 'armor', desc: 'Armor rune: health and stamina return faster.' },
+  shipment:      { name: "Ysolde's Shipment", kind: 'quest', desc: 'A sealed crate of trade goods.' },
+  grimoire:      { name: 'Hollow Grimoire', kind: 'quest', desc: 'A book bound in grey hide. It is cold to hold.' },
+  frostmawHide:  { name: "Frostmaw's Hide", kind: 'quest', desc: 'The white pelt of the great bear.' },
 };
+export const RUNES = ['runeFlame', 'runeFrost', 'runeLeech', 'runeGuard', 'runeVigor'];
 
 export const WEAPONS = {
   iron:       { name: 'Iron Sword', dmg: 12, price: 0, color: 0x9a9a9a },
   steel:      { name: 'Steel Sword', dmg: 18, price: 240, color: 0xc8ccd2 },
   elven:      { name: 'Elven Blade', dmg: 26, price: 650, color: 0xe6c66a },
   dragonbone: { name: 'Dragonbone Blade', dmg: 38, price: 0, color: 0xf2ecd9 },
+  silver:     { name: 'Silvered Sword', dmg: 21, price: 420, color: 0xeef2ff, bane: 'undead', note: '+50% vs undead' },
+  nightsteel: { name: 'Nightsteel Blade', dmg: 32, price: 0, color: 0x4a4e66 },
 };
 
 export const ARMORS = {
@@ -46,7 +80,12 @@ export const ARMORS = {
   leather:     { name: 'Leather Armor', armor: 24, price: 180, type: 'light' },
   steel:       { name: 'Steel Plate', armor: 42, price: 480, type: 'heavy' },
   dragonscale: { name: 'Dragonscale Armor', armor: 60, price: 0, type: 'light' },
+  hunter:      { name: "Hunter's Leathers", armor: 34, price: 0, type: 'light' },
+  nightplate:  { name: 'Nightsteel Plate', armor: 54, price: 1150, type: 'heavy' },
 };
+// Tempering at the forge: each level adds 12% weapon damage or 10% armor. Cost to go from level n to n+1.
+export const MAX_TEMPER = 5;
+export const temperCost = (n) => ({ gold: 70 + n * 60, ore: 2 + n, star: n >= 3 ? 1 : 0 });
 
 // ---------------- Skills: improve by use (15 → 100), like Skyrim ----------------
 export const SKILLS = {
@@ -138,6 +177,7 @@ export const ABILITIES = {
   dodge:      { name: 'Evasive Roll', icon: '➶', skill: 'lightArmor', sp: 15, cd: 1.5, desc: 'Dash in your movement direction, untouchable for a moment.' },
   vanish:     { name: 'Shadow Cloak', icon: '◐', skill: 'sneak', cd: 60, desc: 'Invisible for 8 seconds. Attacking breaks it.' },
   intimidate: { name: 'Intimidate', icon: '☠', skill: 'speech', cd: 45, desc: 'Enemies within 15 m flee for 6 seconds (not bosses).' },
+  iceSpike:   { name: 'Ice Spike', icon: '🧊', school: 'destruction', mp: 26, desc: 'A lance of ice that hits hard and slows. Learned from the Hollow Grimoire.' },
 };
 
 export const STONES = {
@@ -147,21 +187,36 @@ export const STONES = {
 };
 
 export const ENEMIES = {
-  wolf:   { name: 'Wolf', hp: 40, dmg: 8, speed: 7.5, xp: 15, radius: 0.8, height: 1.1, aggro: 24, range: 1.9, cd: 1.2, model: 'wolf',
+  wolf:   { name: 'Wolf', lvl: 1, hp: 40, dmg: 8, speed: 7.5, xp: 15, radius: 0.8, height: 1.1, aggro: 24, range: 1.9, cd: 1.2, model: 'wolf',
             loot: () => ({ items: { wolfPelt: 1 } }) },
-  bear:   { name: 'Cave Bear', hp: 140, dmg: 18, speed: 6.5, xp: 45, radius: 1.3, height: 1.8, aggro: 18, range: 2.6, cd: 1.8, model: 'bear',
+  bear:   { name: 'Cave Bear', lvl: 4, hp: 140, dmg: 18, speed: 6.5, xp: 45, radius: 1.3, height: 1.8, aggro: 18, range: 2.6, cd: 1.8, model: 'bear',
             loot: () => ({ items: { bearPelt: 1 } }) },
-  bandit: { name: 'Bandit', hp: 70, dmg: 11, speed: 5.6, xp: 30, radius: 0.55, height: 1.9, aggro: 28, range: 2.0, cd: 1.3, model: 'bandit',
+  bandit: { name: 'Bandit', lvl: 3, hp: 70, dmg: 11, speed: 5.6, xp: 30, radius: 0.55, height: 1.9, aggro: 28, range: 2.0, cd: 1.3, model: 'bandit',
             loot: () => ({ gold: 5 + Math.floor(Math.random() * 20), items: Math.random() < 0.35 ? { healthPotion: 1 } : {} }) },
-  archer: { name: 'Bandit Archer', hp: 50, dmg: 9, speed: 5.0, xp: 30, radius: 0.55, height: 1.9, aggro: 34, range: 22, cd: 2.2, model: 'archer', ranged: true,
+  archer: { name: 'Bandit Archer', lvl: 3, hp: 50, dmg: 9, speed: 5.0, xp: 30, radius: 0.55, height: 1.9, aggro: 34, range: 22, cd: 2.2, model: 'archer', ranged: true,
             loot: () => ({ gold: 5 + Math.floor(Math.random() * 15), items: Math.random() < 0.3 ? { staminaPotion: 1 } : {} }) },
-  chief:  { name: 'Varg the Redfang', hp: 240, dmg: 20, speed: 5.8, xp: 120, radius: 0.65, height: 2.1, aggro: 28, range: 2.3, cd: 1.4, model: 'chief', boss: true, unique: 'chief',
+  chief:  { name: 'Varg the Redfang', lvl: 5, hp: 240, dmg: 20, speed: 5.8, xp: 120, radius: 0.65, height: 2.1, aggro: 28, range: 2.3, cd: 1.4, model: 'chief', boss: true, unique: 'chief',
             loot: () => ({ gold: 90, items: { amulet: 1, healthPotion: 1 } }) },
-  draugr: { name: 'Draugr', hp: 85, dmg: 13, speed: 4.3, xp: 40, radius: 0.55, height: 1.9, aggro: 24, range: 2.0, cd: 1.5, model: 'draugr',
+  draugr: { name: 'Draugr', lvl: 4, undead: true, hp: 85, dmg: 13, speed: 4.3, xp: 40, radius: 0.55, height: 1.9, aggro: 24, range: 2.0, cd: 1.5, model: 'draugr',
             loot: () => ({ gold: Math.floor(Math.random() * 10), items: Math.random() < 0.6 ? { relic: 1 } : {} }) },
-  lord:   { name: 'Draugr Deathlord', hp: 360, dmg: 24, speed: 4.6, xp: 220, radius: 0.75, height: 2.4, aggro: 26, range: 2.6, cd: 1.7, model: 'lord', boss: true, unique: 'lord',
+  lord:   { name: 'Draugr Deathlord', lvl: 8, undead: true, hp: 360, dmg: 24, speed: 4.6, xp: 220, radius: 0.75, height: 2.4, aggro: 26, range: 2.6, cd: 1.7, model: 'lord', boss: true, unique: 'lord',
             loot: () => ({ gold: 120, items: { dragonstone: 1, gem: 1 } }) },
-  dragon: { name: 'Vyrmathax', hp: 1000, dmg: 30, speed: 9, xp: 1200, radius: 4, height: 4, aggro: 200, range: 7, cd: 2.0, model: 'dragon', boss: true, unique: 'dragon',
+  // ---- the wider valley
+  direwolf: { name: 'Dire Wolf', hp: 95, dmg: 15, speed: 8.3, xp: 42, radius: 0.95, height: 1.35, aggro: 28, range: 2.1, cd: 1.15, model: 'direwolf', lunge: true, lvl: 6,
+            loot: () => ({ items: { direPelt: 1 } }) },
+  frostmaw: { name: 'Old Frostmaw', hp: 540, dmg: 34, speed: 6.9, xp: 320, radius: 1.6, height: 2.3, aggro: 26, range: 3.0, cd: 1.7, model: 'frostbear', boss: true, unique: 'frostmaw', lvl: 12,
+            loot: () => ({ gold: 60, items: { frostmawHide: 1, bearPelt: 2 } }) },
+  marauder: { name: 'Marauder', hp: 135, dmg: 17, speed: 5.4, xp: 58, radius: 0.6, height: 2.0, aggro: 28, range: 2.2, cd: 1.4, model: 'marauder', lvl: 7,
+            loot: () => ({ gold: 15 + Math.floor(Math.random() * 30), items: Math.random() < 0.3 ? { healthPotion: 1 } : Math.random() < 0.25 ? { ironOre: 2 } : {} }) },
+  hakon:  { name: 'Warlord Hakon', hp: 560, dmg: 28, speed: 5.9, xp: 340, radius: 0.7, height: 2.3, aggro: 30, range: 2.6, cd: 1.5, model: 'hakon', boss: true, unique: 'hakon', lvl: 11,
+            loot: () => ({ gold: 240, weapon: 'nightsteel', items: { runeGuard: 1, greaterHealth: 2 } }) },
+  cultist: { name: 'Hollow Cultist', hp: 75, dmg: 15, speed: 4.8, xp: 50, radius: 0.55, height: 1.9, aggro: 32, range: 21, cd: 2.5, model: 'cultist', ranged: true, cast: 'efire', lvl: 8,
+            loot: () => ({ gold: Math.floor(Math.random() * 18), items: Math.random() < 0.4 ? { magickaPotion: 1 } : Math.random() < 0.3 ? { mireshroom: 2 } : {} }) },
+  wight:  { name: 'Barrow Wight', hp: 115, dmg: 13, speed: 4.2, xp: 60, radius: 0.55, height: 1.95, aggro: 28, range: 19, cd: 2.8, model: 'wight', ranged: true, cast: 'frost', undead: true, lvl: 8,
+            loot: () => ({ gold: Math.floor(Math.random() * 14), items: Math.random() < 0.6 ? { relic: 1 } : {} }) },
+  necro:  { name: 'Morvath the Hollow', hp: 430, dmg: 22, speed: 4.6, xp: 300, radius: 0.6, height: 2.05, aggro: 34, range: 24, cd: 2.0, model: 'necro', ranged: true, cast: 'efire', boss: true, unique: 'necro', summons: 'draugr', lvl: 10,
+            loot: () => ({ gold: 180, items: { grimoire: 1, runeFrost: 1, gem: 1 } }) },
+  dragon: { name: 'Vyrmathax', lvl: 15, hp: 1000, dmg: 30, speed: 9, xp: 1200, radius: 4, height: 4, aggro: 200, range: 7, cd: 2.0, model: 'dragon', boss: true, unique: 'dragon',
             loot: () => ({ gold: 300, items: { gem: 3 } }) },
 };
 
@@ -183,6 +238,33 @@ export const SPAWNS = [
   { type: 'archer', x: -36, z: 154, n: 1, spread: 3, tag: 'tower' },
   { type: 'draugr', x: -150, z: -118, n: 4, spread: 10 },
   { type: 'lord', x: -150, z: -130, n: 1, spread: 0 },
+  // ---- the wider valley
+  { type: 'wight', x: -146, z: -110, n: 1, spread: 4 },
+  { type: 'wolf', x: 150, z: 215, n: 3 },
+  { type: 'wolf', x: -215, z: 95, n: 3 },
+  { type: 'direwolf', x: 265, z: -150, n: 3 },
+  { type: 'direwolf', x: 215, z: -265, n: 3 },
+  { type: 'direwolf', x: -235, z: -110, n: 2 },
+  { type: 'direwolf', x: 250, z: 240, n: 3 },
+  { type: 'bear', x: 330, z: 205, n: 1 },
+  { type: 'bear', x: -330, z: 30, n: 1 },
+  { type: 'frostmaw', x: 295, z: -292, n: 1, spread: 0 },
+  { type: 'bandit', x: 252, z: 62, n: 3, spread: 6, tag: 'wreck' },
+  { type: 'bandit', x: 318, z: -66, n: 3, spread: 8, tag: 'mine' },
+  { type: 'marauder', x: 324, z: -74, n: 2, spread: 5, tag: 'mine' },
+  { type: 'marauder', x: 30, z: 312, n: 4, spread: 14 },
+  { type: 'archer', x: 26, z: 322, n: 3, spread: 12 },
+  { type: 'bandit', x: 36, z: 300, n: 3, spread: 10 },
+  { type: 'hakon', x: 30, z: 318, n: 1, spread: 0 },
+  { type: 'draugr', x: -275, z: 205, n: 3, spread: 12 },
+  { type: 'wight', x: -300, z: 180, n: 2, spread: 10 },
+  { type: 'cultist', x: -328, z: 268, n: 4, spread: 9 },
+  { type: 'necro', x: -332, z: 282, n: 1, spread: 0 },
+  { type: 'draugr', x: -306, z: -280, n: 3, spread: 8 },
+  { type: 'wight', x: -314, z: -296, n: 1, spread: 3 },
+  { type: 'cultist', x: -200, z: 290, n: 2, spread: 6 },
+  { type: 'marauder', x: 180, z: 300, n: 2, spread: 6 },
+  { type: 'archer', x: 184, z: 306, n: 1, spread: 4 },
 ];
 
 export const CHESTS = [
@@ -193,6 +275,25 @@ export const CHESTS = [
   { id: 'summit', x: 176, z: -178, gold: 500, items: { gem: 4 } },
   { id: 'shrine', x: -56, z: -191, gold: 50, items: { magickaPotion: 2 } },
   { id: 'lakeshore', x: -112, z: 98, gold: 80, items: { healthPotion: 1, magickaPotion: 1 } },
+  // ---- the wider valley
+  { id: 'wreck', x: 254, z: 64, gold: 30, items: { shipment: 1 } },
+  { id: 'mine', x: 327, z: -80, gold: 140, items: { ironOre: 6, healthPotion: 1 } },
+  { id: 'den', x: 300, z: -298, gold: 220, items: { gem: 2, runeVigor: 1 } },
+  { id: 'greywatch', x: 36, z: 334, gold: 380, items: { greaterHealth: 2, runeFlame: 1 } },
+  { id: 'mire', x: -296, z: 204, gold: 110, items: { mireshroom: 3, magickaPotion: 2 } },
+  { id: 'blackroot', x: -338, z: 286, gold: 260, items: { runeLeech: 1, elixirMight: 1 } },
+  { id: 'stormcall', x: -316, z: -284, gold: 160, items: { starmetal: 1, magickaPotion: 2 } },
+  { id: 'brindle', x: 316, z: 86, gold: 45, items: { staminaPotion: 2 } },
+  { id: 'southhill', x: 238, z: 208, gold: 120, items: { ironOre: 3, gem: 1 } },
+];
+
+// Gatherable nodes: [kind, x, z]. Ore is mined, mireshrooms are picked. They grow back after a while.
+export const NODES = [
+  ['ore', 312, -78], ['ore', 328, -62], ['ore', 334, -84], ['ore', 318, -90], ['ore', 306, -60], ['ore', 340, -70],
+  ['ore', 96, -118], ['ore', 214, -92], ['ore', 232, -100], ['ore', -196, -52], ['ore', 230, 196], ['ore', 246, 214],
+  ['ore', -210, -178], ['ore', -226, -190], ['ore', 60, 290], ['ore', 280, -270],
+  ['shroom', -270, 176], ['shroom', -284, 208], ['shroom', -300, 172], ['shroom', -312, 196], ['shroom', -262, 198],
+  ['shroom', -296, 222], ['shroom', -322, 240], ['shroom', -250, 214], ['shroom', -276, 232], ['shroom', -308, 214],
 ];
 
 export const HERBS = [
@@ -241,6 +342,79 @@ export const QUESTS = {
       { text: 'Report to Captain Rolf.', target: 'npc:rolf' },
     ],
   },
+  // ---- the wider valley. A stage may carry `kill: { type | tag | unique, n }` or `have: { item, n }`;
+  //      those advance on their own. The last stage is always the hand-in.
+  ore: {
+    title: 'Ore for the Forge',
+    stages: [
+      { text: 'Mine iron ore at Stormcrag Mine, or from rusty outcrops in the hills ({n}/6).', target: 'loc:mine', have: { item: 'ironOre', n: 6 } },
+      { text: 'Bring the ore to Brenna.', target: 'npc:brenna' },
+    ],
+  },
+  warlord: {
+    title: 'The Greywatch Warlord',
+    stages: [
+      { text: 'Kill Warlord Hakon at Greywatch Keep, far down the south road.', target: 'loc:greywatch', kill: { unique: 'hakon', n: 1 } },
+      { text: 'Report to Captain Rolf.', target: 'npc:rolf' },
+    ],
+  },
+  bigGame: {
+    title: 'Big Game',
+    stages: [
+      { text: "Track Old Frostmaw to its den in the far northeast and bring back its hide.", target: 'loc:den', have: { item: 'frostmawHide', n: 1 } },
+      { text: "Bring Frostmaw's hide to Torvald.", target: 'npc:torvald' },
+    ],
+  },
+  shipment: {
+    title: 'The Lost Shipment',
+    stages: [
+      { text: "Find Ysolde's wagon on the east road and recover the shipment.", target: 'loc:wreck', have: { item: 'shipment', n: 1 } },
+      { text: 'Return the shipment to Ysolde.', target: 'npc:ysolde' },
+    ],
+  },
+  mireLights: {
+    title: 'Lights in the Mire',
+    stages: [
+      { text: 'Find the source of the lights at Blackroot Circle, beyond Mirefen.', target: 'loc:blackroot', have: { item: 'grimoire', n: 1 } },
+      { text: 'Bring the Hollow Grimoire to Old Hilde.', target: 'npc:hilde' },
+    ],
+  },
+  secondWord: {
+    title: 'Echoes of the Voice',
+    stages: [
+      { text: 'Find the second Word Wall at Stormcall Shrine, northwest beyond the barrow.', target: 'loc:stormcall' },
+      { text: 'Tell Elder Maren what you learned.', target: 'npc:maren' },
+    ],
+  },
+  claim: {
+    title: 'Claim Jumpers',
+    stages: [
+      { text: 'Drive the bandits out of Stormcrag Mine ({n}/5).', target: 'loc:mine', kill: { tag: 'mine', n: 5 } },
+      { text: 'Tell Eirik the mine is clear.', target: 'npc:eirik' },
+    ],
+  },
+  poultice: {
+    title: 'Mireshroom Poultice',
+    stages: [
+      { text: 'Pick mireshrooms in Mirefen, far to the southwest ({n}/5).', target: 'loc:mire', have: { item: 'mireshroom', n: 5 } },
+      { text: 'Bring the mireshrooms to Sister Ylva in Brindleford.', target: 'npc:ylva' },
+    ],
+  },
 };
+
+// ---------------- Bounties: repeatable contracts from the boards in Ashvale and Brindleford ----------------
+export const BOUNTIES = [
+  { id: 'wolves', type: 'wolf', n: 6, gold: 90, title: 'Cull the wolf packs', where: 'the forests around Ashvale' },
+  { id: 'bandits', type: 'bandit', n: 5, gold: 120, title: 'Thin out the bandits', where: 'Redfang Camp and the roads' },
+  { id: 'draugr', type: 'draugr', n: 5, gold: 140, title: 'Put the dead to rest', where: 'Hollowmere Barrow and Mirefen' },
+  { id: 'bears', type: 'bear', n: 2, gold: 130, title: 'Bear trouble', where: 'the eastern and western wilds' },
+  { id: 'dire', type: 'direwolf', n: 4, gold: 190, title: 'Dire wolves on the high ground', where: 'the northern slopes', min: 4 },
+  { id: 'marauders', type: 'marauder', n: 4, gold: 220, title: 'Marauders on the south road', where: 'Greywatch Keep', min: 5 },
+  { id: 'cultists', type: 'cultist', n: 4, gold: 230, title: 'Hollow cultists', where: 'Blackroot Circle', min: 6 },
+  { id: 'wights', type: 'wight', n: 3, gold: 240, title: 'Barrow wights', where: 'Mirefen and Stormcall Shrine', min: 6 },
+  { id: 'elite', elite: true, n: 1, gold: 260, title: 'A champion in the wilds', where: 'anywhere beyond the walls', min: 3 },
+];
+export const RENOWN = [[0, 'Stranger'], [2, 'Friend of Ashvale'], [5, 'Protector'], [9, 'Champion of the Vale'], [14, 'Thane']];
+export const renownRank = (n) => { let r = RENOWN[0]; for (const x of RENOWN) if (n >= x[0]) r = x; return r[1]; };
 
 export const xpForLevel = (lvl) => 80 + lvl * 70;

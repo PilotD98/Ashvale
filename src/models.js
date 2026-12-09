@@ -251,11 +251,12 @@ export function animHumanoid(p, s, dt) {
 }
 
 // ------------------------------------------------------------------ quadrupeds
-export function quadruped(kind) {
+// `o` recolours the coat for variants (dire wolves, the white bear): { coat, belly, leg, legBelly, eye }
+export function quadruped(kind, o = {}) {
   const g = new THREE.Group(), rig = new THREE.Group(); g.add(rig);
   const big = kind === 'bear', s = big ? 1.55 : 1;
-  const coat = big ? furMaterial(0x5a3e2a, 0x7a5a40) : furMaterial(0x85858c, 0xd8d4cc, { saddle: true });
-  const legM = big ? furMaterial(0x3e2a1c, 0x5a3e2a) : furMaterial(0x6a6a72, 0xc8c4bc);
+  const coat = big ? furMaterial(o.coat ?? 0x5a3e2a, o.belly ?? 0x7a5a40) : furMaterial(o.coat ?? 0x85858c, o.belly ?? 0xd8d4cc, { saddle: true });
+  const legM = big ? furMaterial(o.leg ?? 0x3e2a1c, o.legBelly ?? 0x5a3e2a) : furMaterial(o.leg ?? 0x6a6a72, o.legBelly ?? 0xc8c4bc);
   const body = pivot(0, 0.82 * s, 0); rig.add(body);
   const torso = mesh(capsule(0.28 * s, 0.7 * s), coat); torso.rotation.x = Math.PI / 2; torso.scale.set(big ? 1.1 : 0.9, 1, big ? 1.05 : 0.95); body.add(torso);
   const chest = mesh(sphere(0.31 * s), coat, 0, 0.03 * s, 0.4 * s); chest.scale.set(big ? 1.05 : 0.92, 1.05, 1); body.add(chest);
@@ -270,7 +271,7 @@ export function quadruped(kind) {
   for (let i = 0; i < 3; i++) for (const sx of [-1, 1]) { const tooth = mesh(G_('fang', () => new THREE.ConeGeometry(0.008, 0.03, 4)), hornMaterial(), sx * 0.03 * s, -0.035 * s, (0.25 - i * 0.04) * s); tooth.rotation.x = Math.PI; head.add(tooth); }
   for (const sx of [-1, 1]) {
     const ear = mesh(G_(`ear${big}`, () => new THREE.ConeGeometry(0.05 * s, (big ? 0.08 : 0.16) * s, 6)), coat, sx * 0.1 * s, 0.14 * s, -0.04 * s); ear.rotation.z = -sx * 0.3; head.add(ear);
-    head.add(mesh(sphere(0.022 * s, 10, 8), mat(big ? 0x140a04 : 0xe8b030, big ? { roughness: 0.2 } : { basic: true, glow: 1.6 }), sx * 0.075 * s, 0.05 * s, 0.13 * s));
+    head.add(mesh(sphere(0.022 * s, 10, 8), mat(o.eye ?? (big ? 0x140a04 : 0xe8b030), big && !o.eye ? { roughness: 0.2 } : { basic: true, glow: 1.6 }), sx * 0.075 * s, 0.05 * s, 0.13 * s));
   }
   const legs = [];
   for (const [x, z] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {

@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { G } from './state.js';
 import { ground, resolveCollision, WATER, daylight } from './world.js';
-import { WEAPONS, ARMORS, ABILITIES, SKILLS, PERKS } from './data.js';
+import { WEAPONS, ARMORS, ABILITIES, SKILLS, PERKS, ITEMS } from './data.js';
 import { spawnProjectile, burst, ring, bolt, wave, flash } from './fx.js';
 import { damageEnemy, forceDragonLand } from './entities.js';
 import { sfx } from './audio.js';
 import { clamp } from './util.js';
-import { notify, damageFlash, showDeath } from './ui.js';
+import { notify, damageFlash, showDeath, floatText } from './ui.js';
 import { addXP } from './logic.js';
 import { bootMaterial, outfitMaterial, bladeMaterial } from './charTex.js';
 import { bladeGeo } from './models.js';
@@ -26,6 +26,7 @@ export function newPlayer() {
     cds: {}, shoutCd: 0, atkCd: 0, castCd: 0, swingT: 0, swingKind: 'light', castT: 0, pendingHit: -1, pendingPower: false,
     atkHold: -1, spUseT: 0, mpUseT: 0, hurtT: 99, blocking: false, dead: false, swimming: false, stepT: 0,
     crouch: false, wardT: 0, wardHp: 0, stoneT: 0, invisT: 0, dodgeT: 0, dodgeDir: new THREE.Vector3(), avoidCd: 0, shadowCd: 0, sneakT: 0,
+    blockT: 0, dodgeCd: 0, mightT: 0, guardT: 0,
   };
 }
 
@@ -125,8 +126,14 @@ export function learnAbility(id) {
 
 // -------------------------------------------------------------- derived stats
 export const armorType = () => ARMORS[G.equip.armor].type;
+// Tempering level of a piece of gear (0–5), raised at Brenna's forge.
+export const temper = (kind, id) => (G.upg[kind] && G.upg[kind][id]) || 0;
+export const weaponBase = (id = G.equip.weapon) => WEAPONS[id].dmg * (1 + 0.12 * temper('w', id));
+export const armorBase = (id = G.equip.armor) => ARMORS[id].armor * (1 + 0.10 * temper('a', id));
+export const hasRune = (id) => G.runes.weapon === id || G.runes.armor === id;
 export function meleeDamage(power = false) {
-  let d = WEAPONS[G.equip.weapon].dmg * (1 + skill('oneHanded') / 150);
+  let d = weaponBase() * (1 + skill('oneHanded') / 150);
+  if (G.player.mightT > 0) d *= 1.3;
   if (hasPerk('armsman')) d *= 1.25;
   if (G.flags.stone === 'warrior') d *= 1.2;
   if (power) d *= 2 * (hasPerk('savageStrike') ? 1.25 : 1);
@@ -134,10 +141,11 @@ export function meleeDamage(power = false) {
 }
 export function armorRating() {
   const t = armorType();
-  let a = ARMORS[G.equip.armor].armor;
+  let a = armorBase();
   if (t === 'heavy') a *= (1 + skill('heavyArmor') / 200) * (hasPerk('juggernaut') ? 1.3 : 1);
   if (t === 'light') a *= (1 + skill('lightArmor') / 200) * (hasPerk('agileDefender') ? 1.3 : 1);
   if (G.player.stoneT > 0) a += 80;
+  if (hasRune('runeGuard')) a += 22;
   return Math.round(a);
 }
 export function spellMult(element) {
@@ -146,6 +154,7 @@ export function spellMult(element) {
   if (element === 'frost' && hasPerk('augFrost')) m *= 1.35;
   if (element === 'shock' && hasPerk('augShock')) m *= 1.35;
   if (hasPerk('expertDest')) m *= 1.2;
+  if (G.player.mightT > 0) m *= 1.3;
   return m;
 }
 const restoMult = () => 1 + skill('restoration') / 200;
@@ -161,7 +170,7 @@ export function abilityCost(id) {
   return { sp: a.sp || 0 };
 }
 export function maxSp() { return G.player.maxSp + (G.flags.stone === 'steed' ? 25 : 0); }
-export function shoutCooldown() { return 20; }
+export function shoutCooldown() { return G.flags.shout2 ? 14 : 20; }
 
 // Detection radius for an enemy noticing the player (used by enemy AI).
 export function detectRange(e) {
@@ -187,10 +196,21 @@ export function playerHit(e, dmg, o = {}) {
     m = o.melee ? (hasPerk('assassin') ? 6 : hasPerk('backstab') ? 4 : 2) : 1.5;
     notify(`Sneak attack for ${m}× damage!`, 'gold'); useSkill('sneak', 14);
   }
-  if (o.melee && hasPerk('bladesman') && Math.random() < 0.15) { m *= 2; notify('Critical hit!', 'gold'); }
+  let crit = m > 1;
+  if (o.melee && hasPerk('bladesman') && Math.random() < 0.15) { m *= 2; crit = true; notify('Critical hit!', 'gold'); }
   if (P.invisT > 0) { P.invisT = 0; notify('Your cloak fades'); }
+  if (o.melee) {
+    // a blow to the back, or to an enemy already reeling, bites deeper
+    const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
+    if (m === 1 && e.type !== 'dragon' && (Math.sin(e.yaw) * dx + Math.cos(e.yaw) * dz) / d < -0.35) m *= 1.3;
+    if (e.stunT > 0) m *= 1.2;
+    if (WEAPONS[G.equip.weapon].bane === 'undead' && e.def.undead) m *= 1.5;
+  }
   dmg *= m;
-  damageEnemy(e, dmg, { color: o.color });
+  if (o.melee && G.runes.weapon === 'runeFlame') { dmg += 7; e.burnT = Math.max(e.burnT, 3); }
+  if (o.melee && G.runes.weapon === 'runeFrost') { dmg += 4; e.slowT = Math.max(e.slowT, 2.5); }
+  dmg = damageEnemy(e, dmg, { color: o.color ?? (o.melee && G.runes.weapon === 'runeFlame' ? 0xff8a2a : o.melee && G.runes.weapon === 'runeFrost' ? 0xbfeaff : undefined), crit, poise: o.poise, kind: o.spell ? 'spell' : '' });
+  if (o.melee && G.runes.weapon === 'runeLeech' && dmg > 0) P.hp = Math.min(P.maxHp, P.hp + dmg * 0.08);
   if (o.spell && hasPerk('impact') && e.type !== 'dragon') e.stunT = Math.max(e.stunT, 0.6);
   if (o.skill) useSkill(o.skill, dmg / (o.skill === 'destruction' ? 5 : 4) + 1);
   return dmg;
@@ -198,8 +218,18 @@ export function playerHit(e, dmg, o = {}) {
 
 export function damagePlayer(amount, src, kind = 'melee') {
   const P = G.player; if (P.dead) return;
-  if (P.dodgeT > 0 && kind !== 'fall') return;
+  if (P.dodgeT > 0 && kind !== 'fall') { if (!P.dodgeSaid) { P.dodgeSaid = true; notify('Dodged!'); } return; }
   const type = armorType();
+  const facingSrc = () => { const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), dx = src.pos.x - P.pos.x, dz = src.pos.z - P.pos.z, d = Math.hypot(dx, dz) || 1; return (dx * fx + dz * fz) / d > 0.3; };
+  // Parry: raise your guard in the last instant before a blow lands and it is turned aside completely.
+  if (P.blocking && P.blockT < 0.3 && src && src.pos && src.def && kind !== 'fall' && kind !== 'frost' && kind !== 'fire' && facingSrc()) {
+    sfx.parry(); G.hitStop = 0.09; P.shake = Math.max(P.shake || 0, 0.5);
+    burst(G.camera.position.clone().add(new THREE.Vector3(-Math.sin(P.yaw), -0.15, -Math.cos(P.yaw))), 0xfff2c0, 16, 5, 0.35, 0.07);
+    notify(kind === 'arrow' ? 'Arrow parried!' : 'Parried!', 'gold'); useSkill('block', 6 + amount / 3);
+    P.sp = Math.min(maxSp(), P.sp + 12);
+    if (kind !== 'arrow' && src.type !== 'dragon' && !src.dead) { src.stunT = Math.max(src.stunT, src.def.boss ? 1.1 : 1.8); src.atk = 0; src.heavy = false; floatText(src, 'Parried', 'stagger'); }
+    return;
+  }
   if (kind === 'melee' && type === 'light' && hasPerk('deftMovement') && Math.random() < 0.15) { notify('Evaded!'); return; }
   if (P.blocking && P.sp > 0 && src && src.pos && kind !== 'fall') {
     const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
@@ -207,9 +237,10 @@ export function damagePlayer(amount, src, kind = 'melee') {
     if ((dx * fx + dz * fz) / d > 0.3) {
       let taken = 0.28 * (hasPerk('shieldWall') ? 0.75 : 1) * (1 - skill('block') / 250);
       if (kind === 'arrow' && hasPerk('deflectArrows')) taken = 0;
-      if (kind === 'frost' && hasPerk('elementalProt')) taken *= 0.5;
+      if ((kind === 'frost' || kind === 'fire') && hasPerk('elementalProt')) taken *= 0.5;
+      if (kind === 'heavy') { taken = Math.max(taken, 0.5); P.sp = Math.max(0, P.sp - 22); }   // heavy blows crash through a held guard
       useSkill('block', amount * (1 - taken) / 3 + 1.5);
-      if (kind === 'melee' && hasPerk('riposte') && !src.dead && src.def) damageEnemy(src, amount * 0.4, { color: 0xffeeaa });
+      if ((kind === 'melee' || kind === 'heavy') && hasPerk('riposte') && !src.dead && src.def) damageEnemy(src, amount * 0.4, { color: 0xffeeaa });
       amount *= taken;
       P.sp = Math.max(0, P.sp - 12 * (1 - skill('block') / 200)); P.spUseT = 0;
       sfx.block(); burst(G.camera.position.clone().add(new THREE.Vector3(fx, -0.2, fz)), 0xffeeaa, 6, 3, 0.3, 0.06);
@@ -220,6 +251,7 @@ export function damagePlayer(amount, src, kind = 'melee') {
     damageEnemy(src, amount, { color: 0xaaaaaa }); notify('Blow reflected!'); return;
   }
   if (kind !== 'fall') amount *= 80 / (80 + armorRating());
+  if (P.guardT > 0 && kind !== 'fall') amount *= 0.7;
   if (P.wardT > 0 && kind !== 'fall') {
     const ab = Math.min(P.wardHp, amount); P.wardHp -= ab; amount -= ab;
     if (P.wardHp <= 0) { P.wardT = 0; notify('Your ward shatters'); }
@@ -227,6 +259,7 @@ export function damagePlayer(amount, src, kind = 'melee') {
   }
   if (type === 'light') useSkill('lightArmor', amount / 3 + 1);
   if (type === 'heavy') useSkill('heavyArmor', amount / 3 + 1);
+  if (kind === 'fire') P.burnT = 2.5;
   P.hp -= amount; P.hurtT = 0; P.shake = Math.max(P.shake || 0, Math.min(1, amount / 15)); P.hurtKick = 1;
   damageFlash(Math.min(1, amount / 25));
   sfx.hurt();
@@ -274,11 +307,13 @@ function resolveMelee(power) {
     if (d > 2.6 + e.def.radius) continue;
     if (Math.abs((e.pos.y + e.def.height * 0.5) - (P.pos.y + 1.2)) > e.def.height * 0.6 + 1.6) continue;
     if (d > 0.5 && (dx * fx + dz * fz) / d < 0.45) continue;
-    playerHit(e, meleeDamage(power), { melee: true, skill: 'oneHanded' });
+    const fin = !power && P.swingKind === 'chop';   // the third blow of a combo is a finisher
+    const md = meleeDamage(power) * (fin ? 1.35 : 1);
+    playerHit(e, md, { melee: true, skill: 'oneHanded', poise: md * (power ? 1.5 : fin ? 1.0 : 0.55) });
     if (e.type !== 'dragon' && d > 0.1) {
       const k = power ? 7 : 3; e.kb.set(dx / d * k, 0, dz / d * k);
       if (power && hasPerk('savageStrike')) e.stunT = Math.max(e.stunT, 0.7);
-      if (power && hasPerk('paralyzingStrike') && Math.random() < 0.25) { e.stunT = 3; notify(`${e.def.name} is paralyzed!`, 'gold'); }
+      if (power && hasPerk('paralyzingStrike') && Math.random() < 0.25) { e.stunT = 3; notify(`${e.name} is paralyzed!`, 'gold'); }
     }
     hitAny = true;
   }
@@ -385,13 +420,17 @@ export function useAbility(id) {
       setHand(0xfff0a0);
       ring(P.pos, 0xfff0a0, 14, 0.6); sfx.heal(); flash(P.pos.clone().setY(P.pos.y + 1), 0xfff0a0, 6, 0.5);
       for (const e of G.enemies) {
-        if (e.dead || !['draugr', 'lord'].includes(e.type)) continue;
+        if (e.dead || !e.def.undead) continue;
         if (e.pos.distanceTo(P.pos) > 14) continue;
         playerHit(e, 35 * restoMult(), { color: 0xfff0a0, skill: 'restoration' });
         e.fleeT = e.def.boss ? 3 : 6;
       }
       break;
     }
+    case 'iceSpike':
+      setHand(0x9fe4ff);
+      spawnProjectile({ kind: 'ice', pos: origin, dir, speed: 46, owner: 'player', dmg: 38 * spellMult('frost'), life: 2, size: 0.22 });
+      sfx.frost(); break;
     case 'whirlwind': {
       P.swingT = P.swingDur = 0.55; P.swingKind = 'spin'; P.spinT = 0.55; sfx.swing(); setTimeout(sfx.swing, 160);
       let any = false;
@@ -428,7 +467,7 @@ export function useAbility(id) {
       const d = new THREE.Vector3();
       if (K.KeyW) d.add(f); if (K.KeyS) d.sub(f); if (K.KeyD) d.add(r); if (K.KeyA) d.sub(r);
       if (d.lengthSq() === 0) d.copy(f).negate();
-      P.dodgeDir.copy(d.normalize()); P.dodgeT = 0.35;
+      P.dodgeDir.copy(d.normalize()); P.dodgeT = 0.35; P.dodgeSaid = false;
       if (armorType() === 'light') useSkill('lightArmor', 2);
       sfx.swing(); break;
     }
@@ -460,20 +499,21 @@ export function shout() {
   if (!G.flags.shout) { notify('You do not know any Words of Power', 'warn'); return; }
   if (P.shoutCd > 0) { notify(`Your Voice needs ${Math.ceil(P.shoutCd)}s to recover`, 'warn'); return; }
   P.shoutCd = shoutCooldown();
+  const strong = !!G.flags.shout2;
   const cam = G.camera, dir = aimDir();
   const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
   wave(cam.position.clone().addScaledVector(dir, 1), dir.clone());
   sfx.shout(); flash(cam.position.clone().addScaledVector(dir, 3), 0xcfe8ff, 4, 0.4);
-  notify('FUS RO DAH!', 'shout');
+  notify(strong ? 'FUS — RO — DAH!' : 'FUS RO DAH!', 'shout');
   for (const e of G.enemies) {
     if (e.dead) continue;
     const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, d = Math.hypot(dx, dz);
     const isDragon = e.type === 'dragon';
-    if (d > (isDragon ? 60 : 16) + e.def.radius) continue;
+    if (d > (isDragon ? 60 : strong ? 22 : 16) + e.def.radius) continue;
     if (d > 1 && (dx * flat.x + dz * flat.z) / d < (isDragon ? 0.6 : 0.5)) continue;
-    if (isDragon) { forceDragonLand(e); damageEnemy(e, 40, { color: 0xcfe8ff }); continue; }
-    damageEnemy(e, 30, { color: 0xcfe8ff });
-    e.kb.set(dx / (d || 1) * 22, 0, dz / (d || 1) * 22); e.stunT = 2;
+    if (isDragon) { forceDragonLand(e); damageEnemy(e, strong ? 75 : 40, { color: 0xcfe8ff }); continue; }
+    damageEnemy(e, strong ? 55 : 30, { color: 0xcfe8ff, poise: 999 });
+    e.kb.set(dx / (d || 1) * (strong ? 28 : 22), 0, dz / (d || 1) * (strong ? 28 : 22)); e.stunT = strong ? 3 : 2;
   }
 }
 
@@ -488,14 +528,39 @@ export function toggleCrouch() {
 }
 
 export function drinkPotion(id) {
-  const P = G.player;
-  if (!G.inv[id]) { notify(`No ${id === 'healthPotion' ? 'health' : id === 'magickaPotion' ? 'magicka' : 'stamina'} potions`, 'warn'); return false; }
-  G.inv[id]--;
+  const P = G.player, d = ITEMS[id];
+  if (!G.inv[id]) { notify(`No ${d ? d.name.toLowerCase() + 's' : 'potions'} left`, 'warn'); return false; }
+  if (P.dead) return false;
+  G.inv[id]--; if (!G.inv[id]) delete G.inv[id];
   if (id === 'healthPotion') P.hp = Math.min(P.maxHp, P.hp + 60);
+  if (id === 'greaterHealth') P.hp = Math.min(P.maxHp, P.hp + 150);
   if (id === 'magickaPotion') P.mp = Math.min(P.maxMp, P.mp + 60);
   if (id === 'staminaPotion') P.sp = maxSp();
-  sfx.pickup(); notify(`Drank ${id === 'healthPotion' ? 'Health' : id === 'magickaPotion' ? 'Magicka' : 'Stamina'} Potion`);
+  if (id === 'elixirMight') P.mightT = 90;
+  if (id === 'elixirStone') P.guardT = 90;
+  sfx.pickup(); notify(`Drank ${d.name}`);
   return true;
+}
+// Best health potion on hand: the small one unless you are badly hurt and carry a greater one.
+export function quickHeal() {
+  const P = G.player;
+  if (G.inv.greaterHealth && (P.maxHp - P.hp > 100 || !G.inv.healthPotion)) return drinkPotion('greaterHealth');
+  return drinkPotion('healthPotion');
+}
+
+// Sidestep (V or Left Alt): a short hop in your movement direction with a moment of invulnerability.
+// Anyone can do it; the Evasive Roll perk is the longer, cheaper version on the hotbar.
+export function quickDodge() {
+  const P = G.player, K = G.keys;
+  if (P.dead || P.swimming || !P.onGround || P.dodgeCd > 0 || P.dodgeT > 0) return;
+  if (P.sp < 18) { notify('Too exhausted to dodge', 'warn'); return; }
+  P.sp -= 18; P.spUseT = 0; P.dodgeCd = 0.9; P.dodgeSaid = false;
+  const f = new THREE.Vector3(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)), r = new THREE.Vector3(Math.cos(P.yaw), 0, -Math.sin(P.yaw)), d = new THREE.Vector3();
+  if (K.KeyW) d.add(f); if (K.KeyS) d.sub(f); if (K.KeyD) d.add(r); if (K.KeyA) d.sub(r);
+  if (d.lengthSq() === 0) d.copy(f).negate();
+  P.dodgeDir.copy(d.normalize()); P.dodgeT = 0.24; P.crouch = false;
+  if (armorType() === 'light') useSkill('lightArmor', 1.2);
+  sfx.swing();
 }
 
 // -------------------------------------------------------------- per-frame update
@@ -504,6 +569,8 @@ export function updatePlayer(dt) {
   P.atkCd -= dt; P.castCd -= dt; P.shoutCd = Math.max(0, P.shoutCd - dt); P.hurtT += dt; P.spUseT += dt; P.mpUseT += dt;
   P.avoidCd -= dt; P.shadowCd -= dt; P.wardT = Math.max(0, P.wardT - dt); P.stoneT = Math.max(0, P.stoneT - dt);
   P.invisT = Math.max(0, P.invisT - dt); P.dodgeT = Math.max(0, P.dodgeT - dt);
+  P.dodgeCd = Math.max(0, (P.dodgeCd || 0) - dt); P.mightT = Math.max(0, (P.mightT || 0) - dt); P.guardT = Math.max(0, (P.guardT || 0) - dt);
+  if (P.burnT > 0 && !P.dead) { P.burnT -= dt; P.hp -= 3 * dt; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; showDeath(); } }
   for (const k in P.cds) P.cds[k] = Math.max(0, P.cds[k] - dt);
   const type = armorType();
   if (!P.dead) {
@@ -512,6 +579,7 @@ export function updatePlayer(dt) {
     if (K.KeyW) mv.add(F); if (K.KeyS) mv.sub(F); if (K.KeyD) mv.add(R); if (K.KeyA) mv.sub(R);
     const moving = mv.lengthSq() > 0;
     P.blocking = G.mouse.right && P.sp > 0 && P.swingT <= 0;
+    P.blockT = P.blocking ? (P.blockT || 0) + dt : 0;   // how long the guard has been up (a fresh guard parries)
     let speed = 6 * (G.flags.stone === 'steed' ? 1.15 : 1);
     if (type === 'heavy' && !hasPerk('conditioning')) speed *= 0.88;
     const sprinting = K.ShiftLeft && moving && P.sp > 1 && !P.blocking && K.KeyW;
@@ -538,9 +606,10 @@ export function updatePlayer(dt) {
     else P.onGround = false;
     if (moving && P.onGround) { P.stepT -= dt * (sprinting ? 1.6 : P.crouch ? 0.6 : 1); if (P.stepT <= 0) { if (!P.crouch) sfx.step(); P.stepT = 0.42; } }
     // regen
-    if (P.spUseT > 1) P.sp = Math.min(maxSp(), P.sp + 16 * (type === 'light' && hasPerk('windWalker') ? 1.5 : 1) * dt);
+    const vigor = hasRune('runeVigor');
+    if (P.spUseT > 1) P.sp = Math.min(maxSp(), P.sp + 16 * (type === 'light' && hasPerk('windWalker') ? 1.5 : 1) * (vigor ? 1.3 : 1) * dt);
     if (P.mpUseT > 1.2) P.mp = Math.min(P.maxMp, P.mp + 4.5 * (hasPerk('recovery') ? 1.5 : 1) * dt);
-    P.hp = Math.min(P.maxHp, P.hp + (P.hurtT > 6 ? 2.5 : 0.4) * dt);
+    P.hp = Math.min(P.maxHp, P.hp + ((P.hurtT > 6 ? 2.5 : 0.4) + (vigor ? 1.2 : 0)) * dt);
     P.sp = clamp(P.sp, 0, maxSp());
     // power attack: hold the mouse button
     if (P.atkHold >= 0) { P.atkHold += dt; if (P.atkHold > 0.4) { P.atkHold = -1; swing(true); } }

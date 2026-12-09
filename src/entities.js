@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import { G } from './state.js';
-import { ENEMIES, SPAWNS, LOCATIONS } from './data.js';
+import { ENEMIES, SPAWNS, LOCATIONS, RUNES } from './data.js';
 import { ground, resolveCollision, addCircle, WATER, lineOfSight } from './world.js';
 import { humanoid, quadruped, dragonModel, animHumanoid, animQuad } from './models.js';
-import { spawnProjectile, burst, flash } from './fx.js';
+import { spawnProjectile, burst, flash, ring } from './fx.js';
 import { sfx } from './audio.js';
 import { wrapAngle, rand } from './util.js';
 import { damagePlayer, detectRange } from './player.js';
 import { onKill } from './logic.js';
-import { notify } from './ui.js';
+import { notify, floatText } from './ui.js';
 
 const V = new THREE.Vector3();
+const def0 = (e) => e.def;
 const respawnQueue = [];
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -55,15 +56,61 @@ function buildModel(type) {
       beard: 0x8a8a7a, beardStyle: 'long', weapon: 'axe', shield: { paint: 0x1a2a4a, design: 'quarters' },
     });
     case 'dragon': return dragonModel();
+    // ---- the wider valley
+    case 'direwolf': return quadruped('wolf', { coat: 0x2c2c34, belly: 0x55555e, leg: 0x1c1c22, legBelly: 0x3a3a42, eye: 0xff5a2a });
+    case 'frostbear': return quadruped('bear', { coat: 0xe6eaee, belly: 0xf6f6f6, leg: 0xc8ccd2, legBelly: 0xe0e4e8, eye: 0x8ad8ff });
+    case 'marauder': {
+      const v = Math.floor(Math.random() * 3);
+      return humanoid({
+        scale: 1.05, skin: [0xc89070, 0xd9a882, 0xb88060][v], hair: [0x2a1a10, 0x8a5a2a, 0x3a2618][v], hairStyle: ['short', 'long', 'ponytail'][v], beard: [0x2a1a10, 0x8a5a2e, undefined][v], beardStyle: 'full',
+        face: [{ paint: 0x1a1a1a, paintStyle: 'band', scar: true, eyeCol: 0x4a3a2a }, { scar: true, eyeCol: 0x5a7a9a, age: 0.4 }, { paint: 0x6a1a1a, paintStyle: 'claws', eyeCol: 0x4a5a3a }][v],
+        outfit: { type: 'plate', base: 0x5a5a60, rust: 0.55 }, pants: { base: 0x2e2a26, metal: true }, boots: 0x1e1612,
+        helmet: { col: 0x5a5a5e, rust: true, horns: v === 0 }, pauldrons: 'metal', mantle: 0x3a302a, gloves: 0x2a1a10,
+        weapon: pick(['axe', 'sword']), shield: { paint: 0x2a2a2e, design: 'claw', accent: 0xb04030 },
+      });
+    }
+    case 'hakon': return humanoid({
+      scale: 1.2, skin: 0xc08a6a, hair: 0x1a1a1a, hairStyle: 'long', beard: 0x1a1a1a, beardStyle: 'braided', face: { paint: 0x0a0a0a, paintStyle: 'band', angry: true, scar: true, eyeCol: 0x9a3a2a, age: 0.5 },
+      outfit: { type: 'plate', base: 0x2e3038, accent: 0xb04030, runes: true }, pants: { base: 0x1e1e22, metal: true }, boots: 0x141210,
+      helmet: { col: 0x2e3038, horns: true, band: 0xb04030 }, pauldrons: 'metal', mantle: 0x2a1a1a, cape: 0x5a1010, capeTrim: 0x1a0606, gloves: 0x141210,
+      weapon: 'axe', shield: { paint: 0x5a1010, design: 'quarters', accent: 0x1a1a1a },
+    });
+    case 'cultist': return humanoid({
+      skin: 0xb8a898, face: { paint: 0x3a1a5a, paintStyle: 'band', eyeCol: 0x9a6ad8, age: 0.3 }, build: Math.random() < 0.5 ? 'female' : undefined,
+      outfit: { type: 'robe', base: 0x2a2038, trim: 0x140e20, accent: 0x9a6ad8, motif: 'diamond' }, skirt: 'robe', hood: 0x1a1428, boots: 0x1a1410, gloves: 0x1a1410,
+    });
+    case 'wight': return humanoid({
+      undead: true, skin: 0x8a94a0, face: { eyeGlow: 0x9ad8ff },
+      outfit: { type: 'robe', base: 0x3a424a, trim: 0x20262c, accent: 0x9ad8ff, motif: 'knot' }, skirt: 'robe', hood: 0x2a3036, boots: 0x20242a,
+      hair: 0xc8c8c8, hairStyle: 'long', beard: 0xb8b8b8, beardStyle: 'long',
+    });
+    case 'necro': return humanoid({
+      scale: 1.14, skin: 0xa8a090, hair: 0xd8d8d8, hairStyle: 'long', beard: 0xd8d8d8, beardStyle: 'long', face: { eyeGlow: 0xb060ff, age: 1, angry: true },
+      outfit: { type: 'robe', base: 0x1a1420, trim: 0x0a0810, accent: 0xb060ff, motif: 'knot' }, skirt: 'robe', hood: 0x0e0a14, cape: 0x1a1024, capeTrim: 0xb060ff, boots: 0x0e0a0a, gloves: 0x0e0a0a,
+      weapon: 'hammer',
+    });
   }
 }
+const MESH_SCALE = { direwolf: 1.35, frostmaw: 1.35 };
+// Elite affixes: a prefix on the name and one twist on how the enemy fights.
+export const AFFIXES = {
+  frenzied: { name: 'Frenzied', note: 'attacks much faster' },
+  ironhide: { name: 'Ironhide', note: 'shrugs off a third of all damage' },
+  deathless: { name: 'Deathless', note: 'knits its wounds closed' },
+};
 
 export function spawnEnemy(type, x, z, o = {}) {
   const def = ENEMIES[type];
   const mesh = buildModel(type);
+  const elite = !!o.elite && !def.boss, affix = elite ? (o.affix || pick(Object.keys(AFFIXES))) : null;
+  const sc = (MESH_SCALE[type] || 1) * (elite ? 1.16 : 1);
+  if (sc !== 1) mesh.scale.setScalar(sc);
+  const hp = Math.round(def.hp * (elite ? 2.3 : 1));
   const e = {
+    name: elite ? `${AFFIXES[affix].name} ${def.name}` : def.name, lvl: (def.lvl || 1) + (elite ? 3 : 0), elite, affix, temp: !!o.temp, event: o.event,
+    dmgMul: elite ? 1.35 : 1, maxPoise: (def.boss ? 90 : 34 + def.hp * 0.2) * (elite ? 1.6 : 1), heavy: false, lungeCd: 2 + Math.random() * 3, summonsLeft: def.summons ? 2 : 0,
     type, def, mesh, pos: new THREE.Vector3(x, ground(x, z), z), home: { x, z }, yaw: Math.random() * 6.28,
-    hp: def.hp, maxHp: def.hp, state: 'idle', wanderT: rand(0, 4), wander: null, cd: 0, atk: 0, atkHit: true,
+    hp, maxHp: hp, state: o.state || 'idle', wanderT: rand(0, 4), wander: null, cd: 0, atk: 0, atkHit: true,
     slowT: 0, burnT: 0, stunT: 0, kb: new THREE.Vector3(), dead: false, deadT: 0, looted: false, phase: Math.random() * 6,
     tag: o.tag, moving: 0, parts: mesh.userData.parts,
   };
@@ -71,8 +118,8 @@ export function spawnEnemy(type, x, z, o = {}) {
   // clone materials per enemy so a hit can flash just this one
   e.mats = [];
   if (type !== 'dragon') mesh.traverse(o => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(m => m.clone()) : o.material.clone(); for (const m of [].concat(o.material)) if (m.emissive) { m.userData.e0 = m.emissive.clone(); e.mats.push(m); } } });
-  e.anim = { t: Math.random() * 10, phase: e.phase, move: 0, stance: false, atk: 0, atkKind: def.ranged ? 'bow' : 'swing', hitT: 0, stun: false, deadT: -1 };
-  e.hitT = 0;
+  e.anim = { t: Math.random() * 10, phase: e.phase, move: 0, stance: false, atk: 0, atkKind: def.ranged && !def.cast ? 'bow' : 'swing', hitT: 0, stun: false, deadT: -1 };
+  e.hitT = 0; e.poise = e.maxPoise;
   G.scene.add(mesh);
   G.enemies.push(e);
   if (type === 'dragon') initDragon(e);
@@ -85,13 +132,22 @@ export function spawnAllEnemies() {
   for (const s of SPAWNS) {
     const def = ENEMIES[s.type];
     if (def.unique && G.flags.killed[def.unique]) continue;
-    if (s.tag === 'tower' && G.quests.tower && G.quests.tower.stage >= 1) continue;
+    if (tagCleared(s.tag)) continue;
     for (let i = 0; i < s.n; i++) {
       const sp = s.spread ?? 6, a = Math.random() * 6.28, r = Math.random() * sp;
-      spawnEnemy(s.type, s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, { tag: s.tag });
+      // now and then one of a pack is an elite: tougher, named for its affix, and carrying a rune
+      spawnEnemy(s.type, s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, { tag: s.tag, elite: !s.tag && !def.unique && Math.random() < 0.07 });
     }
   }
   maybeSpawnDragon();
+}
+
+// Camps that a finished quest has emptied stay empty.
+function tagCleared(tag) {
+  const q = G.quests;
+  if (tag === 'tower') return !!(q.tower && q.tower.stage >= 1);
+  if (tag === 'mine') return !!(q.claim && q.claim.stage >= 1);
+  return false;
 }
 
 export function maybeSpawnDragon() {
@@ -110,26 +166,38 @@ function alertNearby(src) {
 }
 
 export function damageEnemy(e, amt, o = {}) {
-  if (e.dead) return;
+  if (e.dead) return 0;
+  if (e.affix === 'ironhide') amt *= 0.67;
   e.hp -= amt;
+  floatText(e, Math.max(1, Math.round(amt)), o.crit ? 'crit' : o.kind || '');
+  // poise: enough pressure breaks an enemy's guard and leaves it reeling
+  if (e.type !== 'dragon' && e.stunT <= 0) {
+    e.poise -= o.poise ?? amt * 0.5;
+    if (e.poise <= 0 && e.hp > 0) { e.poise = e.maxPoise; e.stunT = e.def.boss ? 1.0 : 1.5; e.atk = 0; e.heavy = false; floatText(e, 'Staggered', 'stagger'); }
+  }
   e.hitT = 1; e.anim && (e.anim.hitSide = Math.random() < 0.5 ? -1 : 1);
   G.target = e; G.targetT = 6;
   if (e.state !== 'chase') { e.state = 'chase'; alertNearby(e); }
   const c = V.copy(e.pos); c.y += e.def.height * 0.6;
   burst(c, o.color ?? 0xaa2222, o.count ?? 8, 4, 0.5, 0.12);
   if (e.hp <= 0) killEnemy(e);
+  return amt;
 }
 
 function killEnemy(e) {
   e.dead = true; e.deadT = 0; e.hp = 0;
   e.loot = e.def.loot();
+  if (e.elite) {   // elites always carry a rune and a fat purse
+    e.loot.gold = (e.loot.gold || 0) + 40 + Math.floor(Math.random() * 40);
+    e.loot.items = { ...(e.loot.items || {}), [pick(RUNES)]: 1 };
+  } else if (!e.def.boss && Math.random() < 0.03) e.loot.items = { ...(e.loot.items || {}), [pick(RUNES)]: 1 };
   sfx.death();
   if (e.type === 'dragon') {
     sfx.roar();
     for (let i = 0; i < 6; i++) setTimeout(() => burst(e.pos.clone().add(new THREE.Vector3(0, 3, 0)), 0xffb040, 30, 10, 1.5, 0.3, 1), i * 250);
     notify('Dragon soul absorbed!', 'gold');
   }
-  if (!e.def.unique) respawnQueue.push({ type: e.type, x: e.home.x, z: e.home.z, tag: e.tag, t: 300 });
+  if (!e.def.unique && !e.temp) respawnQueue.push({ type: e.type, x: e.home.x, z: e.home.z, tag: e.tag, t: 300 });
   onKill(e);
 }
 
@@ -168,8 +236,8 @@ export function updateEnemies(dt) {
   for (let i = respawnQueue.length - 1; i >= 0; i--) {
     const r = respawnQueue[i]; r.t -= dt;
     if (r.t <= 0 && Math.hypot(P.pos.x - r.x, P.pos.z - r.z) > 90) {
-      if (r.tag === 'tower' && G.quests.tower && G.quests.tower.stage >= 1) { respawnQueue.splice(i, 1); continue; }
-      spawnEnemy(r.type, r.x, r.z, { tag: r.tag }); respawnQueue.splice(i, 1);
+      if (tagCleared(r.tag)) { respawnQueue.splice(i, 1); continue; }
+      spawnEnemy(r.type, r.x, r.z, { tag: r.tag, elite: !r.tag && Math.random() < 0.07 }); respawnQueue.splice(i, 1);
     }
   }
   for (let i = G.enemies.length - 1; i >= 0; i--) {
@@ -183,15 +251,30 @@ export function updateEnemies(dt) {
         (e.parts.quad ? animQuad : animHumanoid)(e.parts, e.anim, dt);
         hitFlash(e, 0);
       }
-      if ((e.looted && e.deadT > 20) || (e.deadT > 180 && e.type !== 'dragon')) { G.scene.remove(e.mesh); G.enemies.splice(i, 1); if (G.target === e) G.target = null; }
+      // named enemies carry quest items, so their bodies stay until searched
+      if ((e.looted && e.deadT > 20) || (e.deadT > 180 && !e.def.unique)) { G.scene.remove(e.mesh); G.enemies.splice(i, 1); if (G.target === e) G.target = null; }
       continue;
     }
     if (e.type === 'dragon') { updateDragon(e, dt); continue; }
     const def = e.def;
     const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz);
+    // event spawns (ambushes, risen dead, champions) melt away once you leave them far behind
+    if (e.temp && d > 240 && e.state !== 'chase') { G.scene.remove(e.mesh); G.enemies.splice(i, 1); if (G.target === e) G.target = null; continue; }
     if (d > 170 && e.state === 'idle') { e.mesh.visible = false; continue; }
     e.mesh.visible = true;
-    e.cd -= dt; e.slowT -= dt; e.stunT -= dt; e.moving = 0; e.fleeT = Math.max(0, (e.fleeT || 0) - dt);
+    e.cd -= dt; e.slowT -= dt; e.stunT -= dt; e.moving = 0; e.fleeT = Math.max(0, (e.fleeT || 0) - dt); e.lungeCd -= dt;
+    e.poise = Math.min(e.maxPoise, e.poise + e.maxPoise * 0.12 * dt);
+    if (e.affix === 'deathless' && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.02 * dt);
+    // Morvath calls the dead up to fight for him as his health falls
+    if (e.summonsLeft > 0 && e.state === 'chase' && e.hp < e.maxHp * (e.summonsLeft === 2 ? 0.66 : 0.33)) {
+      e.summonsLeft--;
+      for (let k = 0; k < 2; k++) {
+        const a = Math.random() * 6.28, sx = e.pos.x + Math.cos(a) * 5, sz = e.pos.z + Math.sin(a) * 5;
+        const m = spawnEnemy(def0(e).summons, sx, sz, { temp: true, state: 'chase' });
+        burst(m.pos.clone().setY(m.pos.y + 0.5), 0xb060ff, 26, 5, 0.9, 0.16, -2);
+      }
+      notify(`${e.name} raises the dead!`, 'warn'); sfx.frost();
+    }
     if (P.invisT > 0 && e.state === 'chase' && !e.fleeT) { e.state = 'idle'; e.wander = null; }
     if (e.burnT > 0) {
       e.burnT -= dt; e.hp -= 5 * dt;
@@ -221,11 +304,20 @@ export function updateEnemies(dt) {
           const facing = Math.abs(wrapAngle(Math.atan2(dx, dz) - e.yaw)) < 0.3;
           const clear = canSee(e);
           if (!clear) moveToward(e, P.pos.x, P.pos.z, spd, dt);
-          if (d < def.range && e.cd <= 0 && e.atk <= 0 && facing && clear) { e.cd = def.cd + Math.random() * 0.6; e.atk = 1; e.atkHit = false; }
+          if (d < def.range && e.cd <= 0 && e.atk <= 0 && facing && clear) { e.cd = (def.cd + Math.random() * 0.6) * (e.affix === 'frenzied' ? 0.6 : 1); e.atk = 1; e.atkHit = false; }
         } else {
           const reach = def.range + 0.35;
           if (d > reach * 0.9) moveToward(e, P.pos.x, P.pos.z, spd, dt); else faceTo(e, P.pos.x, P.pos.z, dt);
-          if (d <= reach && e.cd <= 0 && e.atk <= 0) { e.atk = 1; e.atkHit = false; e.cd = def.cd + Math.random() * 0.4; }
+          // dire wolves spring from a distance instead of trotting into reach
+          if (def.lunge && d > 4.5 && d < 10 && e.lungeCd <= 0 && e.atk <= 0 && e.slowT <= 0) {
+            e.lungeCd = 4.5 + Math.random() * 3; e.kb.set(dx / d * 17, 0, dz / d * 17); e.atk = 1; e.atkHit = false; e.cd = def.cd; sfx.swing();
+          }
+          if (d <= reach && e.cd <= 0 && e.atk <= 0) {
+            e.atk = 1; e.atkHit = false; e.cd = (def.cd + Math.random() * 0.4) * (e.affix === 'frenzied' ? 0.6 : 1);
+            // heavy attack: a slow, telegraphed blow that hits much harder. Step out of the ring, dodge, or parry it.
+            e.heavy = !e.parts.quad && Math.random() < (def.boss ? 0.4 : e.elite ? 0.3 : 0.16);
+            if (e.heavy) { e.cd += 0.7; ring(e.pos, 0xff3a1a, def.range + 1.8, 0.95); sfx.heavy(); }
+          }
         }
       } else if (e.state === 'return') {
         moveToward(e, e.home.x, e.home.z, spd, dt);
@@ -236,7 +328,7 @@ export function updateEnemies(dt) {
     }
     if (e.atk > 0) {
       if (e.stunT > 0 || e.hitT > 0.6) e.atk = Math.min(e.atk, e.atkHit ? e.atk : 0); // getting hit / staggered interrupts a wind-up
-      e.atk -= dt / (def.ranged ? 0.9 : 0.6);
+      e.atk -= dt / (def.ranged ? 0.9 : e.heavy ? 1.15 : 0.6);
       if (!e.atkHit && e.atk < 0.5 && e.atk > 0) {
         e.atkHit = true;
         if (def.ranged) {
@@ -252,10 +344,22 @@ export function updateEnemies(dt) {
             const err = 0.035 + d * 0.0025 + (P.crouch ? 0.02 : 0);
             dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 2 * err);
             dir.y += (Math.random() - 0.5) * 2 * err * 0.7;
-            spawnProjectile({ kind: 'arrow', pos: from, dir, speed, grav, owner: 'enemy', dmg: def.dmg, life: 2.5, src: e });
-            sfx.arrow();
+            if (def.cast) {
+              // casters throw a slower bolt straight at you: easy to sidestep, painful to ignore
+              const aim = P.pos.clone().setY(P.pos.y + 1.2).sub(from).normalize();
+              aim.applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.05);
+              spawnProjectile({ kind: def.cast, pos: from, dir: aim, speed: def.cast === 'efire' ? 21 : 24, owner: 'enemy', dmg: def.dmg * e.dmgMul, slow: 2, life: 3, size: def.boss ? 0.5 : 0.34, src: e });
+              def.cast === 'efire' ? sfx.fire() : sfx.frost();
+            } else {
+              spawnProjectile({ kind: 'arrow', pos: from, dir, speed, grav, owner: 'enemy', dmg: def.dmg * e.dmgMul, life: 2.5, src: e });
+              sfx.arrow();
+            }
           }
-        } else if (Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z) < def.range + 0.8 && e.stunT <= 0 && !e.fleeT) damagePlayer(def.dmg, e, 'melee');
+        } else if (e.heavy) {
+          e.heavy = false;
+          burst(V.copy(e.pos).setY(e.pos.y + 0.3), 0xc8b8a0, 18, 6, 0.5, 0.14, 4);
+          if (Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z) < def.range + 1.5 && e.stunT <= 0 && !e.fleeT) damagePlayer(def.dmg * 1.8 * e.dmgMul, e, 'heavy');
+        } else if (Math.hypot(P.pos.x - e.pos.x, P.pos.z - e.pos.z) < def.range + 0.8 && e.stunT <= 0 && !e.fleeT) damagePlayer(def.dmg * e.dmgMul, e, 'melee');
       }
     }
     e.hitT = Math.max(0, e.hitT - dt / 0.35);
@@ -381,18 +485,30 @@ export const NPC_DEFS = [
   { id: 'rolf', name: 'Captain Rolf', x: -12, z: 36, look: { skin: 0xd8a080, hair: 0x5a4430, beard: 0x7a5a3c, beardStyle: 'full', face: { eyeCol: 0x5a7a9a, scar: true, age: 0.5 },
       outfit: { type: 'chain', tabard: 0x2a4a7a, accent: 0xd8b050 }, pants: { base: 0x3a3a3a, metal: true }, helmet: { col: 0x9a9a9a }, pauldrons: 'metal', cape: 0x2a4a7a, gloves: 0x3a2618,
       weapon: 'sword', shield: { paint: 0x2a4a7a, design: 'stripe' } } },
+  // ---- Brindleford
+  { id: 'eirik', name: 'Eirik the Miner', x: 299, z: 60, look: { skin: 0xc89070, hair: 0x3a2a1a, hairStyle: 'short', beard: 0x4a3626, beardStyle: 'full', face: { eyeCol: 0x5a4a3a, age: 0.5, freckles: true },
+      outfit: { type: 'tunic', base: 0x5a5046, trim: 0x2a241e, accent: 0x8a7a60, apron: 0x3a3028 }, bareArms: true, pants: { base: 0x3a342c, wraps: 0x5a5040 }, gloves: 0x2a1e14, weapon: 'hammer' } },
+  { id: 'ylva', name: 'Sister Ylva', x: 315, z: 78, look: { build: 'female', skin: 0xe6c0a2, hair: 0x6a4a2a, hairStyle: 'braid', face: { female: true, eyeCol: 0x4a8a6a, age: 0.3 },
+      outfit: { type: 'robe', base: 0xd8d0c0, trim: 0x6a8a6a, accent: 0x3a6a4a, motif: 'knot' }, skirt: 'robe', hood: 0xc8c0b0, boots: 0x4a3a2a } },
+  { id: 'halvard', name: 'Halvard, Quartermaster', x: 293, z: 78, look: { skin: 0xd09878, hair: 0x9a9a9a, hairStyle: 'short', beard: 0xa8a8a8, beardStyle: 'full', face: { eyeCol: 0x5a7a9a, scar: true, age: 0.8 },
+      outfit: { type: 'chain', tabard: 0x3a5a7a, accent: 0xd8b050 }, pants: { base: 0x3a3a3a }, pauldrons: 'metal', gloves: 0x3a2618, weapon: 'sword' } },
 ];
 
-export function createNPCs() {
-  for (const d of NPC_DEFS) {
-    const mesh = humanoid(d.look);
-    const pos = new THREE.Vector3(d.x, ground(d.x, d.z), d.z);
-    mesh.position.copy(pos); G.scene.add(mesh);
-    addCircle(d.x, d.z, 0.5);
-    G.npcs.push({ ...d, mesh, pos, yaw: Math.atan2(-d.x, -d.z), phase: Math.random() * 6, parts: mesh.userData.parts,
-      anim: { t: Math.random() * 10, phase: Math.random() * 6, move: 0, stance: false, atk: 0, hitT: 0, stun: false, deadT: -1 } });
-  }
+export function addNPC(d) {
+  const mesh = humanoid(d.look);
+  const pos = new THREE.Vector3(d.x, ground(d.x, d.z), d.z);
+  mesh.position.copy(pos); G.scene.add(mesh);
+  const col = addCircle(d.x, d.z, 0.5);
+  const n = { ...d, mesh, pos, col, yaw: d.yaw ?? Math.atan2(-d.x, -d.z), phase: Math.random() * 6, parts: mesh.userData.parts,
+    anim: { t: Math.random() * 10, phase: Math.random() * 6, move: 0, stance: false, atk: 0, hitT: 0, stun: false, deadT: -1 } };
+  G.npcs.push(n);
+  return n;
 }
+export function removeNPC(id) {
+  const i = G.npcs.findIndex(n => n.id === id); if (i < 0) return;
+  const n = G.npcs[i]; G.scene.remove(n.mesh); n.col.dead = true; G.npcs.splice(i, 1);
+}
+export function createNPCs() { for (const d of NPC_DEFS) addNPC(d); }
 
 export function updateNPCs(dt) {
   const P = G.player;
