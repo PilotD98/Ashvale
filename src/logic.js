@@ -6,6 +6,7 @@ import { notify, banner, openDialogue, openShop, showVictory, refreshPanel } fro
 import { newPlayer, refreshWeaponLook, maxSp, hasPerk, skill, useSkill, unlockPerk, learnAbility, temper, weaponBase, armorBase } from './player.js';
 import { spawnAllEnemies, maybeSpawnDragon, spawnEnemy } from './entities.js';
 import { resetEvents } from './events.js';
+import { emit, stat, sideWorkers } from './ext.js';
 import { ground } from './world.js';
 import { burst } from './fx.js';
 
@@ -16,17 +17,19 @@ export function addItem(id, n = 1, silent = false) {
   G.inv[id] = (G.inv[id] || 0) + n;
   if (!silent) { notify(`+ ${ITEMS[id].name}${n > 1 ? ' ×' + n : ''}`); sfx.pickup(); }
   checkQuestItems();
+  emit('item', id, n);
 }
 export function removeItem(id, n = 1) { G.inv[id] = Math.max(0, (G.inv[id] || 0) - n); if (!G.inv[id]) delete G.inv[id]; }
-export function addGold(n, silent = false) { G.gold += n; if (!silent && n) { notify(`+ ${n} gold`, 'gold'); sfx.gold(); } }
+export function addGold(n, silent = false) { if (n > 0) n = Math.round(n * stat('goldMul')); G.gold += n; if (!silent && n) { notify(`+ ${n} gold`, 'gold'); sfx.gold(); } emit('gold', n); }
 
 export function addXP(n) {
-  const P = G.player; P.xp += n;
+  const P = G.player; n = Math.round(n * stat('xpMul')); P.xp += n; emit('xp', n);
   while (P.xp >= xpForLevel(P.level)) {
     P.xp -= xpForLevel(P.level); P.level++; P.perkPts++; P.attrPts++; P.trained = 0;
     P.hp = P.maxHp; P.mp = P.maxMp; P.sp = maxSp();
     sfx.level(); banner(`Level ${P.level}`, 'Open Skills [K] to choose a perk and raise an attribute');
     burst(P.pos.clone().setY(P.pos.y + 1), 0xffd36a, 40, 5, 1.2, 0.12, -2);
+    emit('levelUp', P.level);
   }
 }
 
@@ -71,6 +74,7 @@ export function startQuest(id) {
   if (G.quests[id]) return;
   G.quests[id] = { stage: 0, done: false, n: 0 };
   sfx.quest(); banner('Quest Started', QUESTS[id].title);
+  emit('questStart', id);
   // if the target was already dealt with before anyone asked, the quest picks up from there
   const k = QUESTS[id].stages[0].kill;
   if (k && k.unique && G.flags.killed[k.unique]) setStage(id, 1);
@@ -80,6 +84,7 @@ export function setStage(id, stage) {
   const q = G.quests[id]; if (!q || q.done || q.stage >= stage) return;
   q.stage = stage;
   notify(`Quest updated: ${QUESTS[id].title}`, 'quest');
+  emit('questStage', id, stage);
   sfx.quest();
   if (id === 'main') {
     if (stage === 4 && G.flags.shout) setStage('main', 5);
@@ -90,7 +95,8 @@ export function setStage(id, stage) {
 export function completeQuest(id) {
   const q = G.quests[id]; if (!q) return;
   q.done = true; banner('Quest Completed', QUESTS[id].title); sfx.quest();
-  addXP(id === 'main' ? 500 : OLD_QUESTS.includes(id) ? 120 : 220);
+  addXP(id === 'main' ? 500 : OLD_QUESTS.includes(id) ? 120 : (QUESTS[id].xp ?? 220));
+  emit('questDone', id);
   autosave();
 }
 const OLD_QUESTS = ['wolves', 'heirloom', 'herbs', 'tower'];
@@ -128,6 +134,7 @@ export function checkQuestItems() {
 }
 
 export function onKill(e) {
+  emit('kill', e);
   addXP(e.def.xp);
   if (e.def.unique) G.flags.killed[e.def.unique] = true;
   const q = G.quests;
@@ -198,11 +205,13 @@ function lootCorpse(e) {
     giveWeapon('dragonbone'); giveArmor('dragonscale'); any = true;
     notify('You fashion a blade and armor from the dragon\'s remains.', 'gold');
   }
-  if (!any) notify('Nothing of value.');
+  const before = any; emit('loot', e, L);
+  if (!before && !L.taken) notify('Nothing of value.');
 }
 function openChest(it) {
   G.flags.chests[it.id] = true; it.lid.rotation.x = -1.6;
   addGold(it.data.gold); for (const id in it.data.items) addItem(id, it.data.items[id]);
+  emit('chest', it);
 }
 function pickHerb(it) { G.flags.herbs[it.id] = true; it.g.visible = false; addItem('frostbloom'); }
 function chooseStone(id) {
@@ -261,18 +270,19 @@ export function fastTravel(id) {
   P.pos.set(x, ground(x, z), z); P.vel.set(0, 0, 0); P.vy = 0; P.yaw = Math.atan2(-(L.x - x), -(L.z - z));
   G.time = (G.time + dist / 55) % 24;                     // the journey takes time
   banner(L.name, 'You arrive after a long walk'); sfx.discover();
+  emit('travel', id);
   autosave();
   return true;
 }
 
 export function updateDiscovery() {
-  const P = G.player;
+  const P = G.player; if (G.instance) return;
   for (const k in LOCATIONS) {
     if (G.flags.discovered[k]) continue;
     const L = LOCATIONS[k];
     if (Math.hypot(P.pos.x - L.x, P.pos.z - L.z) < L.r * 0.8) {
       G.flags.discovered[k] = true;
-      banner('Discovered', L.name); sfx.discover();
+      banner('Discovered', L.name); sfx.discover(); emit('discover', k);
       if (k !== 'ashvale') addXP(OLD_PLACES.includes(k) ? 15 : 40);
       if (k === 'barrow' && G.quests.main && G.quests.main.stage === 1) setStage('main', 2);
     }
@@ -283,14 +293,16 @@ export function updateDiscovery() {
 const OLD_PLACES = ['redfang', 'barrow', 'shrine', 'frostspire', 'stones', 'lake', 'tower', 'cabin'];
 
 // ---------------------------------------------------------------- dialogue
-const node = (speaker, text, options) => ({ speaker, text, options });
-const bye = (label = 'Farewell.') => ({ label, fn: () => null });
+export const node = (speaker, text, options) => ({ speaker, text, options });
+export const bye = (label = 'Farewell.') => ({ label, fn: () => null });
 
 function talkTo(n) { openDialogue(dialogue(n)); }
 
 // Every conversation goes through here: the NPC's own lines, plus any side work they have for you.
+const helpers = () => ({ node, bye, questOpt, done, has, trainNode, dialogue, openShop });
 function dialogue(n) {
   const d = baseDialogue(n), extra = sideWork(n);
+  for (const fn of sideWorkers[n.id] || []) extra.push(...(fn(n, helpers()) || []));
   if (extra.length) { const i = d.options.findIndex(o => /^(Farewell|Not now)/.test(o.label)); d.options.splice(i < 0 ? d.options.length : i, 0, ...extra); }
   return d;
 }
@@ -386,7 +398,7 @@ function baseDialogue(n) {
 // ---------------------------------------------------------------- side work (the wider valley)
 // One conversation option per quest and giver. It reads as an offer, a progress check or a hand-in,
 // depending on where the quest stands. `when` gates the offer, usually on the giver's first quest.
-function questOpt(n, id, c) {
+export function questOpt(n, id, c) {
   const q = G.quests[id], def = QUESTS[id], back = { label: 'Back', fn: () => dialogue(n) };
   if (!q) {
     if (c.when && !c.when()) return null;
@@ -396,7 +408,7 @@ function questOpt(n, id, c) {
   if (q.stage < def.stages.length - 1) return { label: `About "${def.title}"...`, fn: () => node(n.name, c.waiting, [back, bye()]) };
   return { label: c.report, fn: () => node(n.name, c.thanks, [{ label: c.take || 'Thank you.', fn: () => { c.reward(); completeQuest(id); return null; } }]) };
 }
-const done = (id) => !!(G.quests[id] && G.quests[id].done);
+export const done = (id) => !!(G.quests[id] && G.quests[id].done);
 
 function sideWork(n) {
   const out = [], add = (o) => { if (o) out.push(o); };
@@ -483,7 +495,7 @@ function temperNode(n, back) {
     return { label: `Temper ${name}${lvl ? ' +' + lvl : ''} → +${lvl + 1}  (${stat(lvl)} → ${stat(lvl + 1)})  [${need}]`, fn: () => {
       if (!has('ironOre', c.ore) || (c.star && !has('starmetal')) || G.gold < c.gold) return node(n.name, `For that I need ${need}. You have ${G.inv.ironOre || 0} ore${c.star ? ', ' + (G.inv.starmetal || 0) + ' starmetal' : ''} and ${G.gold} gold.`, [{ label: 'Back', fn: () => temperNode(n, back) }]);
       removeItem('ironOre', c.ore); if (c.star) removeItem('starmetal'); G.gold -= c.gold;
-      G.upg[kind][id] = lvl + 1; sfx.forge(); notify(`${name} tempered to +${lvl + 1}`, 'gold'); autosave();
+      G.upg[kind][id] = lvl + 1; sfx.forge(); emit('craft', 'temper', id); notify(`${name} tempered to +${lvl + 1}`, 'gold'); autosave();
       return temperNode(n, back);
     } };
   };
@@ -496,14 +508,14 @@ function runeNode(n, back) {
   for (const id of RUNES) if (G.inv[id]) {
     const slot = ITEMS[id].slot, cur = G.runes[slot];
     opts.push({ label: `Set ${ITEMS[id].name} into my ${slot}${cur ? ` (replaces ${ITEMS[cur].name})` : ''}`, fn: () => {
-      removeItem(id); G.runes[slot] = id; sfx.heal(); notify(`${ITEMS[id].name} set into your ${slot}`, 'gold'); autosave();
+      removeItem(id); G.runes[slot] = id; sfx.heal(); emit('craft', 'rune', id); notify(`${ITEMS[id].name} set into your ${slot}`, 'gold'); autosave();
       return runeNode(n, back);
     } });
   }
   const cur = `Weapon: ${G.runes.weapon ? ITEMS[G.runes.weapon].name : 'no rune'}. Armor: ${G.runes.armor ? ITEMS[G.runes.armor].name : 'no rune'}.`;
   return node(n.name, opts.length ? `One rune in your weapon and one in your armor, no more. The rune stays with you whatever you wield. A new rune burns out the old one. ${cur}` : `Bring me a rune and I will set it. Elites and champions carry them, and peddlers on the road sometimes sell them. ${cur}`, [...opts, { label: 'Back', fn: back }]);
 }
-const RECIPES = [
+export const RECIPES = [
   { out: 'greaterHealth', needs: { mireshroom: 2, healthPotion: 1 } },
   { out: 'magickaPotion', needs: { mireshroom: 1, frostbloom: 1 } },
   { out: 'elixirMight', needs: { mireshroom: 3, direPelt: 1 } },
@@ -517,7 +529,7 @@ function brewNode(n, back) {
     return { label: `${ITEMS[r.out].name}  [${needs}]${ok ? '' : '  — missing ingredients'}`, fn: () => {
       if (!ok) return brewNode(n, back);
       for (const [id, k] of Object.entries(r.needs)) removeItem(id, k);
-      addItem(r.out); return brewNode(n, back);
+      addItem(r.out); emit('craft', 'brew', r.out); return brewNode(n, back);
     } };
   });
   return node(n.name, 'Mireshroom is the heart of all of it. Bring me the caps and whatever else the recipe wants, and I will have it bottled before you can sit down.', [...opts, { label: 'Back', fn: back }]);
@@ -531,7 +543,7 @@ function boardNode() {
   if (bd && b.n >= bd.n) return node('Bounty Board', `${bd.title}: done. The reeve has left your pay in the strongbox. ${head}`,
     [{ label: `Collect ${bountyPay(bd.gold)} gold.`, fn: () => {
       const before = renownRank(rn);
-      addGold(bountyPay(bd.gold)); addXP(90 + bd.gold / 4); G.bounty = null; G.flags.renown = rn + 1;
+      addGold(bountyPay(bd.gold)); addXP(90 + bd.gold / 4); G.bounty = null; G.flags.renown = rn + 1; emit('bounty', bd);
       if ((rn + 1) % 3 === 0) addItem(RUNES[Math.floor(Math.random() * RUNES.length)]);
       const after = renownRank(rn + 1); if (after !== before) banner('Renown', `You are now known as ${after}`);
       sfx.quest(); autosave(); return boardNode(); } }]);
@@ -561,8 +573,8 @@ function spawnChampionNear() {
 }
 
 // ---------------------------------------------------------------- shops
-const I = (id, when) => ({ kind: 'item', id, when }), W = (id, when) => ({ kind: 'weapon', id, when }), A = (id, when) => ({ kind: 'armor', id, when });
-const SHOPS = {
+export const I = (id, when) => ({ kind: 'item', id, when }), W = (id, when) => ({ kind: 'weapon', id, when }), A = (id, when) => ({ kind: 'armor', id, when });
+export const SHOPS = {
   ysolde: { title: "Ysolde's Goods", stock: [I('healthPotion'), I('magickaPotion'), I('staminaPotion'), I('greaterHealth', () => done('shipment')),
     W('steel'), W('silver', () => done('shipment')), W('elven'), A('leather'), A('steel')] },
   halvard: { title: "Halvard's Armory", stock: [W('steel'), W('silver'), W('elven'), A('leather'), A('steel'), A('nightplate'), I('healthPotion'), I('staminaPotion')] },
@@ -611,12 +623,13 @@ export function save(silent = false) {
     v: 2, time: G.time, gold: G.gold, inv: G.inv, equip: G.equip, owned: G.owned, quests: G.quests, flags: G.flags, upg: G.upg, runes: G.runes, bounty: G.bounty,
     player: { ...P, pos: [P.pos.x, P.pos.y, P.pos.z], vel: undefined },
   };
+  emit('save', data);   // modules add their own fields (and may rewrite data.player.pos while inside an instance)
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); if (!silent) notify('Game saved'); }
   catch (e) { notify('Could not save (browser storage unavailable)', 'warn'); }
 }
 let autosaveT = 0;
 export function autosave() { save(true); autosaveT = 0; }
-export function tickAutosave(dt) { autosaveT += dt; if (autosaveT > 60) autosave(); tickNodes(dt); }
+export function tickAutosave(dt) { autosaveT += dt; if (autosaveT > 60 && !G.instance) autosave(); tickNodes(dt); }
 
 function resetWorldVisuals() {
   for (const it of G.interactables) {
@@ -639,6 +652,7 @@ export function newGame() {
   G.upg = { w: {}, a: {} }; G.runes = { weapon: null, armor: null }; G.bounty = null;
   G.quests.main = { stage: 0, done: false, n: 0 };
   resetWorldVisuals(); spawnAllEnemies();
+  emit('newGame');
 }
 
 export function load() {
@@ -667,5 +681,6 @@ export function load() {
   for (const id in G.inv) if (!ITEMS[id]) delete G.inv[id];
   resetWorldVisuals(); spawnAllEnemies();
   G.target = null;
+  emit('load', data);
   return true;
 }

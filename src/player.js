@@ -7,6 +7,7 @@ import { damageEnemy, forceDragonLand } from './entities.js';
 import { sfx } from './audio.js';
 import { clamp } from './util.js';
 import { notify, damageFlash, showDeath, floatText } from './ui.js';
+import { emit, stat } from './ext.js';
 import { addXP } from './logic.js';
 import { bootMaterial, outfitMaterial, bladeMaterial } from './charTex.js';
 import { bladeGeo } from './models.js';
@@ -94,7 +95,7 @@ export function useSkill(id, amount) {
   s.xp += amount;
   while (s.lvl < 100 && s.xp >= skillXpNeeded(s.lvl)) {
     s.xp -= skillXpNeeded(s.lvl); s.lvl++;
-    notify(`${SKILLS[id].name} increased to ${s.lvl}`, 'skill'); sfx.skill();
+    notify(`${SKILLS[id].name} increased to ${s.lvl}`, 'skill'); sfx.skill(); emit('skillUp', id, s.lvl);
     addXP(5 + Math.floor(s.lvl / 4));
   }
 }
@@ -114,7 +115,7 @@ export function unlockPerk(id) {
   P.perks[id] = true; P.perkPts--;
   const a = PERKS[id].active;
   if (a) learnAbility(a);
-  sfx.level(); notify(`Perk unlocked: ${PERKS[id].name}`, 'gold');
+  sfx.level(); notify(`Perk unlocked: ${PERKS[id].name}`, 'gold'); emit('perk', id);
   return true;
 }
 
@@ -134,6 +135,7 @@ export const hasRune = (id) => G.runes.weapon === id || G.runes.armor === id;
 export function meleeDamage(power = false) {
   let d = weaponBase() * (1 + skill('oneHanded') / 150);
   if (G.player.mightT > 0) d *= 1.3;
+  d *= stat('dmgMul');
   if (hasPerk('armsman')) d *= 1.25;
   if (G.flags.stone === 'warrior') d *= 1.2;
   if (power) d *= 2 * (hasPerk('savageStrike') ? 1.25 : 1);
@@ -146,6 +148,7 @@ export function armorRating() {
   if (t === 'light') a *= (1 + skill('lightArmor') / 200) * (hasPerk('agileDefender') ? 1.3 : 1);
   if (G.player.stoneT > 0) a += 80;
   if (hasRune('runeGuard')) a += 22;
+  a += stat('armor');
   return Math.round(a);
 }
 export function spellMult(element) {
@@ -155,7 +158,7 @@ export function spellMult(element) {
   if (element === 'shock' && hasPerk('augShock')) m *= 1.35;
   if (hasPerk('expertDest')) m *= 1.2;
   if (G.player.mightT > 0) m *= 1.3;
-  return m;
+  return m * stat('spellMul');
 }
 const restoMult = () => 1 + skill('restoration') / 200;
 export function abilityCost(id) {
@@ -197,7 +200,7 @@ export function playerHit(e, dmg, o = {}) {
     notify(`Sneak attack for ${m}× damage!`, 'gold'); useSkill('sneak', 14);
   }
   let crit = m > 1;
-  if (o.melee && hasPerk('bladesman') && Math.random() < 0.15) { m *= 2; crit = true; notify('Critical hit!', 'gold'); }
+  if (o.melee && Math.random() < (hasPerk('bladesman') ? 0.15 : 0) + stat('critChance')) { m *= 2; crit = true; notify('Critical hit!', 'gold'); }
   if (P.invisT > 0) { P.invisT = 0; notify('Your cloak fades'); }
   if (o.melee) {
     // a blow to the back, or to an enemy already reeling, bites deeper
@@ -210,7 +213,8 @@ export function playerHit(e, dmg, o = {}) {
   if (o.melee && G.runes.weapon === 'runeFlame') { dmg += 7; e.burnT = Math.max(e.burnT, 3); }
   if (o.melee && G.runes.weapon === 'runeFrost') { dmg += 4; e.slowT = Math.max(e.slowT, 2.5); }
   dmg = damageEnemy(e, dmg, { color: o.color ?? (o.melee && G.runes.weapon === 'runeFlame' ? 0xff8a2a : o.melee && G.runes.weapon === 'runeFrost' ? 0xbfeaff : undefined), crit, poise: o.poise, kind: o.spell ? 'spell' : '' });
-  if (o.melee && G.runes.weapon === 'runeLeech' && dmg > 0) P.hp = Math.min(P.maxHp, P.hp + dmg * 0.08);
+  if (o.melee && dmg > 0) { const ls = (G.runes.weapon === 'runeLeech' ? 0.08 : 0) + stat('lifesteal'); if (ls > 0) P.hp = Math.min(P.maxHp, P.hp + dmg * ls); }
+  emit('hit', e, dmg, { ...o, crit });
   if (o.spell && hasPerk('impact') && e.type !== 'dragon') e.stunT = Math.max(e.stunT, 0.6);
   if (o.skill) useSkill(o.skill, dmg / (o.skill === 'destruction' ? 5 : 4) + 1);
   return dmg;
@@ -227,6 +231,7 @@ export function damagePlayer(amount, src, kind = 'melee') {
     burst(G.camera.position.clone().add(new THREE.Vector3(-Math.sin(P.yaw), -0.15, -Math.cos(P.yaw))), 0xfff2c0, 16, 5, 0.35, 0.07);
     notify(kind === 'arrow' ? 'Arrow parried!' : 'Parried!', 'gold'); useSkill('block', 6 + amount / 3);
     P.sp = Math.min(maxSp(), P.sp + 12);
+    emit('parry', src);
     if (kind !== 'arrow' && src.type !== 'dragon' && !src.dead) { src.stunT = Math.max(src.stunT, src.def.boss ? 1.1 : 1.8); src.atk = 0; src.heavy = false; floatText(src, 'Parried', 'stagger'); }
     return;
   }
@@ -252,6 +257,7 @@ export function damagePlayer(amount, src, kind = 'melee') {
   }
   if (kind !== 'fall') amount *= 80 / (80 + armorRating());
   if (P.guardT > 0 && kind !== 'fall') amount *= 0.7;
+  if (kind !== 'fall') amount *= stat('dmgTakenMul');
   if (P.wardT > 0 && kind !== 'fall') {
     const ab = Math.min(P.wardHp, amount); P.wardHp -= ab; amount -= ab;
     if (P.wardHp <= 0) { P.wardT = 0; notify('Your ward shatters'); }
@@ -268,7 +274,8 @@ export function damagePlayer(amount, src, kind = 'melee') {
     notify('Avoid Death!', 'gold'); sfx.heal(); burst(P.pos.clone().setY(P.pos.y + 1), 0xf0d870, 30, 4, 1, 0.1, -3);
     return;
   }
-  if (P.hp <= 0) { P.hp = 0; P.dead = true; showDeath(); }
+  emit('hurt', amount, kind, src);
+  if (P.hp <= 0) { P.hp = 0; P.dead = true; showDeath(); emit('death'); }
 }
 
 // -------------------------------------------------------------- melee
@@ -335,7 +342,7 @@ function rayTarget(origin, dir, maxD, exclude) {
 }
 const center = (e) => e.pos.clone().setY(e.pos.y + e.def.height * 0.55);
 
-export function useHotbar(i) { const id = G.player.hotbar[i]; if (id) useAbility(id); }
+export function useHotbar(i) { const id = G.player.hotbar[i]; if (id) { const mp = G.player.mp, cd = G.player.cds[id]; useAbility(id); if (G.player.mp < mp || G.player.cds[id] !== cd) emit('cast', id); } }
 
 export function useAbility(id) {
   const P = G.player, A = ABILITIES[id];
@@ -503,7 +510,7 @@ export function shout() {
   const cam = G.camera, dir = aimDir();
   const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
   wave(cam.position.clone().addScaledVector(dir, 1), dir.clone());
-  sfx.shout(); flash(cam.position.clone().addScaledVector(dir, 3), 0xcfe8ff, 4, 0.4);
+  sfx.shout(); flash(cam.position.clone().addScaledVector(dir, 3), 0xcfe8ff, 4, 0.4); emit('shout');
   notify(strong ? 'FUS — RO — DAH!' : 'FUS RO DAH!', 'shout');
   for (const e of G.enemies) {
     if (e.dead) continue;
@@ -538,7 +545,7 @@ export function drinkPotion(id) {
   if (id === 'staminaPotion') P.sp = maxSp();
   if (id === 'elixirMight') P.mightT = 90;
   if (id === 'elixirStone') P.guardT = 90;
-  sfx.pickup(); notify(`Drank ${d.name}`);
+  sfx.pickup(); notify(`Drank ${d.name}`); emit('potion', id);
   return true;
 }
 // Best health potion on hand: the small one unless you are badly hurt and carry a greater one.
@@ -560,7 +567,17 @@ export function quickDodge() {
   if (d.lengthSq() === 0) d.copy(f).negate();
   P.dodgeDir.copy(d.normalize()); P.dodgeT = 0.24; P.crouch = false;
   if (armorType() === 'light') useSkill('lightArmor', 1.2);
-  sfx.swing();
+  sfx.swing(); emit('dodge');
+}
+
+// Stat providers (see ext.js) may grant maximum health, magicka and stamina. The bonus currently
+// applied is remembered on the player (and saved with them), so it can be adjusted as gear changes.
+export function syncStatBonuses(P = G.player) {
+  const b = P.bonus || (P.bonus = { hp: 0, mp: 0, sp: 0 });
+  for (const [k, key, cur] of [['hp', 'maxHp', 'hp'], ['mp', 'maxMp', 'mp'], ['sp', 'maxSp', 'sp']]) {
+    const want = Math.round(stat(key));
+    if (want !== b[k]) { P[key] += want - b[k]; b[k] = want; P[cur] = Math.min(P[cur], key === 'maxSp' ? maxSp() : P[key]); }
+  }
 }
 
 // -------------------------------------------------------------- per-frame update
@@ -569,8 +586,9 @@ export function updatePlayer(dt) {
   P.atkCd -= dt; P.castCd -= dt; P.shoutCd = Math.max(0, P.shoutCd - dt); P.hurtT += dt; P.spUseT += dt; P.mpUseT += dt;
   P.avoidCd -= dt; P.shadowCd -= dt; P.wardT = Math.max(0, P.wardT - dt); P.stoneT = Math.max(0, P.stoneT - dt);
   P.invisT = Math.max(0, P.invisT - dt); P.dodgeT = Math.max(0, P.dodgeT - dt);
+  syncStatBonuses(P);
   P.dodgeCd = Math.max(0, (P.dodgeCd || 0) - dt); P.mightT = Math.max(0, (P.mightT || 0) - dt); P.guardT = Math.max(0, (P.guardT || 0) - dt);
-  if (P.burnT > 0 && !P.dead) { P.burnT -= dt; P.hp -= 3 * dt; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; showDeath(); } }
+  if (P.burnT > 0 && !P.dead) { P.burnT -= dt; P.hp -= 3 * dt; P.hurtT = 0; if (P.hp <= 0) { P.hp = 0; P.dead = true; showDeath(); emit('death'); } }
   for (const k in P.cds) P.cds[k] = Math.max(0, P.cds[k] - dt);
   const type = armorType();
   if (!P.dead) {
@@ -580,7 +598,7 @@ export function updatePlayer(dt) {
     const moving = mv.lengthSq() > 0;
     P.blocking = G.mouse.right && P.sp > 0 && P.swingT <= 0;
     P.blockT = P.blocking ? (P.blockT || 0) + dt : 0;   // how long the guard has been up (a fresh guard parries)
-    let speed = 6 * (G.flags.stone === 'steed' ? 1.15 : 1);
+    let speed = 6 * (G.flags.stone === 'steed' ? 1.15 : 1) * stat('speedMul');
     if (type === 'heavy' && !hasPerk('conditioning')) speed *= 0.88;
     const sprinting = K.ShiftLeft && moving && P.sp > 1 && !P.blocking && K.KeyW;
     if (sprinting) {
@@ -609,7 +627,7 @@ export function updatePlayer(dt) {
     const vigor = hasRune('runeVigor');
     if (P.spUseT > 1) P.sp = Math.min(maxSp(), P.sp + 16 * (type === 'light' && hasPerk('windWalker') ? 1.5 : 1) * (vigor ? 1.3 : 1) * dt);
     if (P.mpUseT > 1.2) P.mp = Math.min(P.maxMp, P.mp + 4.5 * (hasPerk('recovery') ? 1.5 : 1) * dt);
-    P.hp = Math.min(P.maxHp, P.hp + ((P.hurtT > 6 ? 2.5 : 0.4) + (vigor ? 1.2 : 0)) * dt);
+    P.hp = Math.min(P.maxHp, P.hp + ((P.hurtT > 6 ? 2.5 : 0.4) + (vigor ? 1.2 : 0) + stat('hpRegen')) * dt);
     P.sp = clamp(P.sp, 0, maxSp());
     // power attack: hold the mouse button
     if (P.atkHold >= 0) { P.atkHold += dt; if (P.atkHold > 0.4) { P.atkHold = -1; swing(true); } }

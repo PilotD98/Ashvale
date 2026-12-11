@@ -9,6 +9,7 @@ import { wrapAngle, rand } from './util.js';
 import { damagePlayer, detectRange } from './player.js';
 import { onKill } from './logic.js';
 import { notify, floatText } from './ui.js';
+import { stat, models as extModels } from './ext.js';
 
 const V = new THREE.Vector3();
 const def0 = (e) => e.def;
@@ -16,6 +17,7 @@ const respawnQueue = [];
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 function buildModel(type) {
+  if (extModels[ENEMIES[type].model]) return extModels[ENEMIES[type].model]();
   switch (ENEMIES[type].model) {
     case 'wolf': return quadruped('wolf');
     case 'bear': return quadruped('bear');
@@ -105,10 +107,11 @@ export function spawnEnemy(type, x, z, o = {}) {
   const elite = !!o.elite && !def.boss, affix = elite ? (o.affix || pick(Object.keys(AFFIXES))) : null;
   const sc = (MESH_SCALE[type] || 1) * (elite ? 1.16 : 1);
   if (sc !== 1) mesh.scale.setScalar(sc);
-  const hp = Math.round(def.hp * (elite ? 2.3 : 1));
+  // o.hpMul / o.dmgMul / o.lvlAdd let instances and difficulty settings scale an enemy
+  const hp = Math.round(def.hp * (elite ? 2.3 : 1) * (o.hpMul || 1) * stat('enemyHpMul'));
   const e = {
-    name: elite ? `${AFFIXES[affix].name} ${def.name}` : def.name, lvl: (def.lvl || 1) + (elite ? 3 : 0), elite, affix, temp: !!o.temp, event: o.event,
-    dmgMul: elite ? 1.35 : 1, maxPoise: (def.boss ? 90 : 34 + def.hp * 0.2) * (elite ? 1.6 : 1), heavy: false, lungeCd: 2 + Math.random() * 3, summonsLeft: def.summons ? 2 : 0,
+    name: elite ? `${AFFIXES[affix].name} ${def.name}` : def.name, lvl: (def.lvl || 1) + (elite ? 3 : 0) + (o.lvlAdd || 0), elite, affix, inst: o.inst, temp: !!o.temp, event: o.event,
+    dmgMul: (elite ? 1.35 : 1) * (o.dmgMul || 1) * stat('enemyDmgMul'), maxPoise: (def.boss ? 90 : 34 + def.hp * 0.2) * (elite ? 1.6 : 1), heavy: false, lungeCd: 2 + Math.random() * 3, summonsLeft: def.summons ? 2 : 0,
     type, def, mesh, pos: new THREE.Vector3(x, ground(x, z), z), home: { x, z }, yaw: Math.random() * 6.28,
     hp, maxHp: hp, state: o.state || 'idle', wanderT: rand(0, 4), wander: null, cd: 0, atk: 0, atkHit: true,
     slowT: 0, burnT: 0, stunT: 0, kb: new THREE.Vector3(), dead: false, deadT: 0, looted: false, phase: Math.random() * 6,

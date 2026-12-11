@@ -4,6 +4,7 @@ import { G } from './state.js';
 import { fbm, noise2, smoothstep, lerp, clamp, rng, distToSeg } from './util.js';
 import { LOCATIONS, ROADS, CHESTS, HERBS, STONES, NODES, WORLD_HALF, WORLD_RIM } from './data.js';
 import { buildPlaces } from './places.js';
+import { envMods, places as extPlaces } from './ext.js';
 import { mat, box } from './models.js';
 import { TEX, triMat, uvMat, waterNormal, cloudTexture, BUMP_FN } from './textures.js';
 
@@ -59,6 +60,7 @@ function heightFn(x, z) {
 }
 
 export function ground(x, z) {
+  if (G.groundFn) { const y = G.groundFn(x, z); if (y !== null && y !== undefined) return y; }
   const gx = clamp((x + HALF) / STEP, 0, SEG - 0.0001), gz = clamp((z + HALF) / STEP, 0, SEG - 0.0001);
   const i = Math.floor(gx), j = Math.floor(gz), fx = gx - i, fz = gz - j;
   const h00 = H[j * N + i], h10 = H[j * N + i + 1], h01 = H[(j + 1) * N + i], h11 = H[(j + 1) * N + i + 1];
@@ -848,9 +850,12 @@ export function updateWorld(dt, ppos) {
   // water + grass
   if (waterMat) { waterMat.normalMap.offset.set(t * 0.008, t * 0.005); }
   grassUniforms.gTime.value = t;
-  if (grass && Math.hypot(ppos.x - grassCenter.x, ppos.z - grassCenter.y) > 6) { grassCenter.set(ppos.x, ppos.z); placeGrass(ppos.x, ppos.z); }
+  if (grass) grass.visible = !G.instance;
+  if (grass && !G.instance && Math.hypot(ppos.x - grassCenter.x, ppos.z - grassCenter.y) > 6) { grassCenter.set(ppos.x, ppos.z); placeGrass(ppos.x, ppos.z); }
   for (const f of G.flames) { f.scale.y = 0.85 + Math.sin(t * 13 + f.position.x) * 0.15; }
-  for (const L of G.lights) L.l.intensity = L.base * (0.85 + Math.sin(t * 9 + L.l.position.x) * 0.1 + Math.random() * 0.08) * (0.6 + (1 - day) * 0.6);
+  for (const L of G.lights) L.l.intensity = L.base * (0.85 + Math.sin(t * 9 + L.l.position.x) * 0.1 + Math.random() * 0.08) * (L.fixed ? 1 : 0.6 + (1 - day) * 0.6);
+  // weather, interiors and anything else that reshapes the light (see ext.js)
+  if (envMods.length) { const refs = { scene: G.scene, hemi, sun, sky, stars, clouds, fog: G.scene.fog, water: waterMat }; for (const f of envMods) f(refs, day, dt); }
 }
 
 // ------------------------------------------------------------------ public build
@@ -868,6 +873,7 @@ export function buildWorld(scene) {
   buildTower(scene);
   buildCabin(scene);
   buildPlaces(scene);
+  for (const f of extPlaces) f(scene);
   buildPickups(scene);
   scatterVegetation(scene);
 }

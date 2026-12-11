@@ -3,12 +3,13 @@ import { ITEMS, WEAPONS, ARMORS, ABILITIES, PERKS, SKILLS, STONES, QUESTS, LOCAT
 import { questText, questTargets, shopStock, shopTitle, setShop, fastTravel, buy, sell, buyPerk, raiseAttr, save, load, hasSave, newGame, giveWeapon, giveArmor, buyPrice, sellPrice, entryBase } from './logic.js';
 import { drinkPotion, armorRating, abilityCost, maxSp, shoutCooldown, refreshWeaponLook, skill, skillXpNeeded, perkState, armorType, temper, weaponBase, armorBase } from './player.js';
 import * as THREE from 'three';
+import { tabs as extTabs, actions as extActions, huds, invSections, pauseItems } from './ext.js';
 import { renderMapImage } from './world.js';
 import { sfx, initAudio } from './audio.js';
 import { wrapAngle } from './util.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+export const $ = (id) => document.getElementById(id);
+export const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let mapImg = null, journalTab = 'quests', dialogueNode = null, selSkill = 'oneHanded', selPerk = null;
 
 // ---------------------------------------------------------------- pointer lock / UI state
@@ -118,6 +119,7 @@ export function updateHUD(dt) {
   if (P.guardT > 0) st += `<span class="buff">⛰ Stone ${Math.ceil(P.guardT)}s</span>`;
   if (P.burnT > 0) st += `<span class="buff bad">🔥 Burning</span>`;
   setT('status', st);
+  for (const h of huds) h(dt);
   const inv = P.invisT > 0; if (last.inv !== inv) { last.inv = inv; $('hud').classList.toggle('invis', inv); }
 
   // quest tracker
@@ -168,9 +170,9 @@ function drawCompass() {
 export function setPrompt(text) { setT('prompt', text ? `<span class="key">E</span> ${esc(text)}` : ''); $('prompt').style.opacity = text ? 1 : 0; }
 
 // ---------------------------------------------------------------- panels
-function showPanel(html, cls = '') {
+export function showPanel(html, cls = '') {
   const p = $('panel'); p.className = cls; p.innerHTML = html;
-  p.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (ev) => { ev.stopPropagation(); sfx.ui(); handlers[b.dataset.act]?.(b.dataset.arg, b); }));
+  p.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (ev) => { ev.stopPropagation(); sfx.ui(); (handlers[b.dataset.act] || extActions[b.dataset.act])?.(b.dataset.arg, b); }));
 }
 const handlers = {
   tab: (t) => { journalTab = t; renderJournal(); },
@@ -211,7 +213,9 @@ export function openJournal(tab) {
 }
 
 function renderJournal() {
-  const tabs = [['skills', 'Skills', 'K'], ['magic', 'Magic', 'P'], ['inventory', 'Inventory', 'I'], ['quests', 'Quests', 'J'], ['map', 'Map', 'M']];
+  const tabs = [['skills', 'Skills', 'K'], ['magic', 'Magic', 'P'], ['inventory', 'Inventory', 'I'], ['quests', 'Quests', 'J'], ['map', 'Map', 'M'], ...extTabs.map(t => [t.id, t.label, t.key || ''])];
+  const ext = extTabs.find(t => t.id === journalTab);
+  if (ext) body = ext.html();
   let body = '';
   if (journalTab === 'inventory') body = invHTML();
   if (journalTab === 'quests') body = questsHTML();
@@ -221,6 +225,7 @@ function renderJournal() {
   showPanel(`<div class="journal"><div class="tabs">${tabs.map(([id, n, k]) => `<button data-act="tab" data-arg="${id}" class="${journalTab === id ? 'on' : ''}">${n} <small>${k}</small></button>`).join('')}
     <button class="x" data-act="close">✕</button></div><div class="jbody">${body}</div></div>`, 'wide');
   if (journalTab === 'map') drawMap();
+  if (ext && ext.after) ext.after($('panel'));
 }
 
 function invHTML() {
@@ -238,7 +243,7 @@ function invHTML() {
   }
   const rn = G.flags.renown || 0;
   return `<div class="cols"><div><h3>Weapons</h3>${w}<h3>Armor</h3>${a}<h3>Runes</h3>${rune('weapon')}${rune('armor')}
-    <p class="dim small">Brenna tempers gear with iron ore. Old Hilde sets runes. Elites (★) and champions carry runes.</p></div>
+    <p class="dim small">Brenna tempers gear with iron ore. Old Hilde sets runes. Elites (★) and champions carry runes.</p>${invSections.map(f => f()).join('')}</div>
     <div><h3>Items <span class="gold">◉ ${G.gold} gold</span> <span class="dim small" style="margin-left:10px">Renown: ${renownRank(rn)}</span></h3>${it || '<p class="dim">Your pack is empty.</p>'}</div></div>`;
 }
 
@@ -409,7 +414,7 @@ export function renderPause() {
   openUI('pause');
   showPanel(`<div class="title small"><div class="logo">Paused</div><div class="menu">
     <button data-act="resume">Resume</button><button data-act="save">Save Game</button>${hasSave() ? '<button data-act="load">Load Last Save</button>' : ''}
-    <button data-act="controls">Controls</button><button data-act="title">Save & Quit to Title</button></div></div>`, 'full dim');
+    ${pauseItems.map(f => f()).join('')}<button data-act="controls">Controls</button><button data-act="title">Save & Quit to Title</button></div></div>`, 'full dim');
 }
 function renderControls(from) {
   const back = from === 'title' ? 'title' : 'pause';

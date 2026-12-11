@@ -12,6 +12,7 @@ import { sfx } from './audio.js';
 import { banner, notify } from './ui.js';
 import { addItem, addGold } from './logic.js';
 import { mat } from './models.js';
+import { emit } from './ext.js';
 
 let timer = 110, star = null, peddler = null;
 const FIRST = 110, GAP = [150, 250];
@@ -123,7 +124,7 @@ const EVENTS = {
 const WEIGHTS = [['ambush', 3], ['hunt', 3], ['risen', 3], ['star', 2], ['peddler', 2], ['champion', 2]];
 
 export function updateEvents(dt) {
-  const P = G.player; if (P.dead) return;
+  const P = G.player; if (P.dead || G.instance) return;
   // running events
   if (star) {
     if (star.land > 0) { star.land -= dt; if (star.land <= 0) { star.g.visible = true; star.it.gone = false; star.L.intensity = 30; sfx.boom(); burst(star.g.position, 0xffffff, 50, 11, 1.0, 0.28, 6); flash(star.g.position.clone().setY(star.g.position.y + 2), 0xbfe6ff, 12, 0.8); G.markers.push({ x: star.g.position.x, z: star.g.position.z, icon: '✦', label: 'Fallen star', star: true }); } }
@@ -146,7 +147,7 @@ export function updateEvents(dt) {
   for (let tries = 0; tries < 4; tries++) {
     let r = Math.random() * total, pickId = WEIGHTS[0][0];
     for (const [id, w] of WEIGHTS) { r -= w; if (r <= 0) { pickId = id; break; } }
-    if (EVENTS[pickId]()) { timer = GAP[0] + Math.random() * (GAP[1] - GAP[0]); return; }
+    if (EVENTS[pickId]()) { emit('worldEvent', pickId); timer = GAP[0] + Math.random() * (GAP[1] - GAP[0]); return; }
   }
   timer = 40;
 }

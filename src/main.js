@@ -8,6 +8,8 @@ import { updateEvents, triggerEvent } from './events.js';
 import { findInteractable, updateDiscovery, tickAutosave, save } from './logic.js';
 import { initUI, updateHUD, setPrompt, renderTitle, renderPause, openJournal, closeUI, lockPointer, chooseOption, notify, updateFloats } from './ui.js';
 import { sfx } from './audio.js';
+import { emit, refreshStats } from './ext.js';
+import './modules.js';   // feature modules register themselves through ext.js
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -165,6 +167,7 @@ function stepOnce(dt, render = true) {
   if (G.running && !G.ui) {
     G.time = (G.time + dt * 24 / (16 * 60)) % 24;      // one in-game day = 16 real minutes
     for (const c of camera.children) c.visible = true;
+    refreshStats();
     updatePlayer(dt);
     // hit-stop: freeze the world for a split second when a blow lands
     let wdt = dt;
@@ -179,6 +182,7 @@ function stepOnce(dt, render = true) {
     setPrompt(G.interact ? G.interact.label : '');
     updateHUD(dt);
     updateFloats(dt);
+    emit('tick', dt);
     updateWorld(dt, G.player.pos);
   } else if (!G.running) {
     const t = performance.now() * 0.00004;
@@ -190,6 +194,7 @@ function stepOnce(dt, render = true) {
   } else {
     updateWorld(0, G.player.pos);
   }
+  emit('frame', dt);
   if (!render) return;
   if (composer) composer.render(); else renderer.render(scene, camera);
 }
@@ -200,6 +205,8 @@ import * as PL from './player.js';
 import * as LG from './logic.js';
 import * as UIm from './ui.js';
 import * as EN from './entities.js';
-window.__mods = { PL, LG, UI: UIm, EN, triggerEvent };
+import * as EXT from './ext.js';
+window.__mods = { PL, LG, UI: UIm, EN, EXT, triggerEvent };
+Object.assign(G, { composer });
 // test hook: advance the simulation n frames and render once (used for automated screenshots)
 window.__step = (n = 1, dt = 0.05, render = true) => { for (let i = 0; i < n; i++) stepOnce(dt, render && i === n - 1); return render ? renderer.domElement.toDataURL('image/png') : null; };
