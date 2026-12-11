@@ -108,7 +108,8 @@ export function questText(id) {
 function targetPos(t) {
   if (!t) return null;
   const [kind, key] = t.split(':');
-  if (kind === 'loc') { const L = LOCATIONS[key]; return { x: L.x, z: L.z }; }
+  if (kind === 'loc') { const L = LOCATIONS[key]; return L ? { x: L.x, z: L.z } : null; }
+  if (kind === 'pos') { const [x, z] = key.split(',').map(Number); return { x, z }; }   // a bare point: 'pos:x,z'
   const n = G.npcs.find(n => n.id === key); return n ? { x: n.pos.x, z: n.pos.z } : null;
 }
 export function questTargets() {
@@ -301,7 +302,8 @@ function talkTo(n) { openDialogue(dialogue(n)); }
 // Every conversation goes through here: the NPC's own lines, plus any side work they have for you.
 const helpers = () => ({ node, bye, questOpt, done, has, trainNode, dialogue, openShop });
 function dialogue(n) {
-  const d = baseDialogue(n), extra = sideWork(n);
+  // an NPC added by a module may carry its own conversation: talk(npc, helpers) => node
+  const d = n.talk ? n.talk(n, helpers()) : baseDialogue(n), extra = sideWork(n);
   for (const fn of sideWorkers[n.id] || []) extra.push(...(fn(n, helpers()) || []));
   if (extra.length) { const i = d.options.findIndex(o => /^(Farewell|Not now)/.test(o.label)); d.options.splice(i < 0 ? d.options.length : i, 0, ...extra); }
   return d;

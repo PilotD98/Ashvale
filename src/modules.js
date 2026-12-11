@@ -1,2 +1,3 @@
 // Feature modules. Each one registers itself through ext.js when imported; the order here is the
 // order their journal tabs and HUD pieces appear in. To add a module, write the file and import it here.
+import './story.js';

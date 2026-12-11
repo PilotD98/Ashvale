@@ -124,8 +124,8 @@ export function updateHUD(dt) {
 
   // quest tracker
   let qt = '';
-  const ids = Object.keys(G.quests).filter(id => !G.quests[id].done).sort((a, b) => (b === 'main') - (a === 'main')).slice(0, 3);
-  for (const id of ids) qt += `<div class="qt ${id === 'main' ? 'main' : ''}"><div class="qn">${esc(QUESTS[id].title)}</div><div class="qo">◇ ${esc(questText(id))}</div></div>`;
+  const ids = Object.keys(G.quests).filter(id => !G.quests[id].done).sort(mainFirst).slice(0, 3);
+  for (const id of ids) qt += `<div class="qt ${QUESTS[id].main ? 'main' : ''}"><div class="qn">${esc(QUESTS[id].title)}</div><div class="qo">◇ ${esc(questText(id))}</div></div>`;
   const bo = G.bounty, bd = bo && BOUNTIES.find(x => x.id === bo.id);
   if (bd) qt += `<div class="qt bounty"><div class="qn">Bounty: ${esc(bd.title)}</div><div class="qo">◇ ${bo.n >= bd.n ? 'Collect your pay at a bounty board.' : `${bo.n}/${bd.n} · ${esc(bd.where)}`}</div></div>`;
   setT('quest-tracker', qt);
@@ -247,9 +247,11 @@ function invHTML() {
     <div><h3>Items <span class="gold">◉ ${G.gold} gold</span> <span class="dim small" style="margin-left:10px">Renown: ${renownRank(rn)}</span></h3>${it || '<p class="dim">Your pack is empty.</p>'}</div></div>`;
 }
 
+// main questlines sort above side work (the first one, 'main', on top)
+const mainFirst = (a, b) => ((b === 'main') - (a === 'main')) || (!!QUESTS[b].main - !!QUESTS[a].main);
 function questsHTML() {
   const ids = Object.keys(G.quests);
-  const active = ids.filter(id => !G.quests[id].done).sort((a, b) => (b === 'main') - (a === 'main'));
+  const active = ids.filter(id => !G.quests[id].done).sort(mainFirst);
   const done = ids.filter(id => G.quests[id].done);
   let h = '<h3>Active</h3>';
   if (!active.length) h += '<p class="dim">No active quests. Talk to the people of Ashvale and Brindleford, or take a contract from a bounty board.</p>';
@@ -258,10 +260,11 @@ function questsHTML() {
   for (const id of active) {
     const q = G.quests[id], def = QUESTS[id];
     h += `<div class="quest ${def.main ? 'main' : ''}"><div class="qn">${def.title}${def.main ? ' <small>MAIN</small>' : ''}</div>`;
-    for (let s = 0; s < q.stage; s++) h += `<div class="qs done">✓ ${esc(def.stages[s].text.replace(/ \(\{n\}\/\d+\)/, ''))}</div>`;
+    // a stage may carry skip(): true when the path the player chose went round it
+    for (let s = 0; s < q.stage; s++) if (!(def.stages[s].skip && def.stages[s].skip())) h += `<div class="qs done">✓ ${esc(def.stages[s].text.replace(/ \(\{n\}\/\d+\)/, ''))}</div>`;
     h += `<div class="qs">◇ ${esc(questText(id))}</div></div>`;
   }
-  if (done.length) { h += '<h3>Completed</h3>'; for (const id of done) h += `<div class="quest done"><div class="qn">✓ ${QUESTS[id].title}</div></div>`; }
+  if (done.length) { h += '<h3>Completed</h3>'; for (const id of done) { const o = QUESTS[id].outcome && QUESTS[id].outcome(); h += `<div class="quest done"><div class="qn">✓ ${QUESTS[id].title}</div>${o ? `<div class="qs">${esc(o)}</div>` : ''}</div>`; } }   // outcome(): how a branching quest ended
   return h;
 }
 
