@@ -86,6 +86,7 @@ T('delve deeds from instanceClear / arenaWave', E().dark === 1 && E().heroic ===
 const got = gear.state.bag.slice(bag0);
 T('bounty + delve events drop jewelry at the promised quality', got.length === 3 && got[0].rar >= 1 && got[1].rar >= 3 && got[2].rar >= 1, got.map(i => [i.name, i.rar, i.ilvl]));
 // titles
+step(2);
 T('first title earned is worn automatically', deeds.currentTitle() === 'Delver' && document.getElementById('hud-title').textContent === 'Delver');
 G.quests.main.done = true; deeds.check(); EXT.actions.deedTitle('dragonslayer'); step(2);
 T('Dragonslayer title earned, chosen and on the HUD', E().dragonslayer === 1 && deeds.currentTitle() === 'Dragonslayer' && document.getElementById('hud-title').textContent === 'Dragonslayer', deeds.titles());
@@ -164,12 +165,15 @@ gear.upgrade(ring);
 T2('Epic -> Legendary is the cap', ring.rar === 4 && gear.upgrade(ring) === false && /^Exalted /.test(ring.name), ring.name);
 J().dust = 0; T2('cannot reroll without dust', gear.reroll(ring, 1) === false);
 // Hilde offers the work in conversation
-const hilde = G.npcs.find(n => n.id === 'hilde'); P().pos.set(hilde.pos.x + 1, hilde.pos.y, hilde.pos.z); step(2); G.interact.act();
+G.enemies.forEach(e => { e.dead = true; e.looted = true; });
+const hilde = G.npcs.find(n => n.id === 'hilde'); P().pos.set(hilde.pos.x + 1, hilde.pos.y, hilde.pos.z); P().yaw = 0; P().pitch = 0; G.ui = null; step(3); const hl = G.interact && G.interact.label;
+if (!G.interact) T('DIAG no interact at Hilde', false, [G.ui, P().dead, G.running, P().pos.toArray(), hilde.pos.toArray()]);
+G.interact.act();
 const optText = document.getElementById('panel').textContent; J().dust = 200;
 const btn = [...document.querySelectorAll('#panel .opts button')].find(b => /Rework my jewelry/.test(b.textContent)); btn && btn.click();
 const t2 = document.getElementById('panel').textContent; const b2 = [...document.querySelectorAll('#panel .opts button')].find(b => /My ring/.test(b.textContent)); b2 && b2.click();
 const t3 = [...document.querySelectorAll('#panel .opts button')].map(b => b.textContent);
-T2('Hilde dialogue: rework menu and per-affix reroll options', /Rework my jewelry/.test(optText) && /My ring/.test(t2) && t3.filter(t => /Reroll/.test(t)).length === 4, t3);
+T2('Hilde dialogue: rework menu and per-affix reroll options', /Rework my jewelry/.test(optText) && /My ring/.test(t2) && t3.filter(t => /Reroll/.test(t)).length === 4, [hl, t3]);
 const a0 = ring.aff[0].k; [...document.querySelectorAll('#panel .opts button')].find(b => /Reroll/.test(b.textContent)).click();
 T2('clicking a reroll in the dialogue does the work', ring.aff[0].k !== a0 && deeds.state.S.reforged >= 3, ring.aff[0]);
 UI.closeUI(); P().pos.set(2, 0, 30); step();
@@ -202,18 +206,30 @@ gear.give(gear.generate({ slot: 'ring', rar: 2, ilvl: 6 }), true);
 UI.openJournal('inventory'); const inv = document.getElementById('panel').innerHTML; UI.closeUI();
 T2('Inventory tab shows Jewelry with worn pieces, compare line and actions', /Jewelry/.test(inv) && /Ring of the Second Wind/.test(inv) && /against worn/.test(inv) && /jwSell/.test(inv) && /jwDust/.test(inv));
 //--- part 3: save / load / old saves / new game
-const G = __G, { PL, LG, UI, EN, EXT } = __mods, { deeds, codex, gear } = G.prog, { step } = __pt;
-const P = () => G.player; G.ui = null; step(4);
+const G = __G, { PL, LG, UI, EN, EXT } = __mods, { deeds, codex, gear } = G.prog, step = (n = 8) => __step(n, 0.05, false);
+const P = () => G.player; G.ui = null;
+if (!window.__solo3 && deeds.points() === 0) {   // run on its own: build a small history first
+  window.__solo3 = true; G.enemies.forEach(e => { e.dead = true; e.looted = true; });
+  for (const t of ['chief', 'lord']) PL.playerHit(EN.spawnEnemy(t, P().pos.x, P().pos.z - 3), 99999, {});
+  for (let i = 0; i < 10; i++) PL.playerHit(EN.spawnEnemy('wolf', P().pos.x, P().pos.z - 3), 9999, {});
+  LG.startQuest('wolves'); LG.completeQuest('wolves'); G.quests.main.done = true; P().level = 20;
+  for (const k of ['ashvale', 'stones', 'tower', 'lake', 'cabin', 'redfang']) G.flags.discovered[k] = true;
+  EXT.emit('bounty', { id: 'wolves' }); EXT.emit('hurt', 5000, 'melee');
+  for (const bk of codex.BOOKS) { codex.readBook(bk.id); UI.closeUI(); }
+  const r = gear.generate({ slot: 'ring', rar: 2, ilvl: 5 }); r.aff = [{ k: 'hp', q: 0.5, v: 20 }, { k: 'armor', q: 0.5, v: 7 }, { k: 'wdmg', q: 0.5, v: 10 }]; gear.give(r, true); gear.equip(r.id);
+  G.ui = null; deeds.check();
+}
+step(4);
 G.flags.renown = 5; P().maxHp = P().hp = 300; step(2);
 const snap = () => JSON.stringify([deeds.state, codex.state, gear.state]);
-LG.save(true); const before = snap(), raw = localStorage.getItem('ashvale_save_v1'), hpB = P().maxHp, arB = PL.armorRating(), ptsB = deeds.points(), bonusB = JSON.stringify(P().bonus);
+deeds.check(); LG.save(true); const before = snap(), raw = localStorage.getItem('ashvale_save_v1'), hpB = P().maxHp, arB = PL.armorRating(), ptsB = deeds.points(), bonusB = JSON.stringify(P().bonus);
 T('save carries the three blocks', ['deeds', 'codex', 'gear'].every(k => JSON.parse(raw)[k]));
 LG.newGame(); step(4);
 T('new game clears deeds, codex and jewelry', deeds.points() === 0 && codex.counts().books === 0 && codex.counts().beasts === 0 && gear.state.bag.length === 0 && !gear.state.ring && !gear.state.amulet && gear.state.dust === 0 && deeds.currentTitle() === '');
 T('book stands are back after new game, once each', G.interactables.filter(i => i.book).length === 12 && codex.stands.every(s => s.glint.visible));
 T('new game: no stat left over', EXT.stat('maxHp') === 0 && P().maxHp === 100, [EXT.stat('maxHp'), P().maxHp]);
-const okL = LG.load(); step(4);
-T('load restores everything exactly', okL && snap() === before && deeds.points() === ptsB, [snap().length, before.length]);
+const okL = LG.load(); const loaded = snap(); step(4);   // compare before any frame runs: play time moves on
+T('load restores everything exactly', okL && loaded === before && deeds.points() === ptsB, [snap().length, before.length]);
 T('load: worn jewelry and deed bonuses apply again without doubling', P().maxHp === hpB && PL.armorRating() === arB && JSON.stringify(P().bonus) === bonusB, [P().maxHp, hpB, P().bonus]);
 T('book stands after load: 12, read ones have no glint', G.interactables.filter(i => i.book).length === 12 && codex.stands.every(s => !s.glint.visible));
 await new Promise(r => setTimeout(r, 200));
@@ -238,7 +254,7 @@ PL.damagePlayer(1e9, null, 'fall'); const dd = deeds.state.S.deaths; LG.load(); 
 T('deaths survive a reload of the last save', dd === 1 && deeds.state.S.deaths === 1, [dd, deeds.state.S.deaths]);
 G.ui = null; document.getElementById('panel').classList.add('hidden');
 //--- part 4: settings
-const G = __G, { PL, LG, UI, EN, EXT } = __mods, { settings } = G.prog, { step } = __pt;
+const G = __G, { PL, LG, UI, EN, EXT } = __mods, { settings } = G.prog, step = (n = 8) => __step(n, 0.05, false);
 await new Promise(r => setTimeout(r, 1800)); G.ui = null; document.getElementById('panel').classList.add('hidden'); document.getElementById('panel').innerHTML = '';
 LG.newGame(); step(3); G.enemies.forEach(e => { e.dead = true; });
 const P = () => G.player;

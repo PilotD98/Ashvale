@@ -9,6 +9,8 @@ BASE = os.environ.get('ASH_URL', 'http://localhost:8802/index.html')
 SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ptest.js')
 async def main():
     parts = [p for p in open(SRC).read().split('\n//---') if p.strip()]
+    only = os.environ.get('PARTS')          # e.g. PARTS=3,4 runs just those parts (1-based); each part can stand alone
+    if only: parts = [p for i, p in enumerate(parts) if str(i + 1) in only.split(',')]
     fails = 0; total = 0
     async with async_playwright() as p:
         b = await p.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])

@@ -33,7 +33,7 @@ const freshStats = () => ({ time: 0, kills: {}, killsTotal: 0, elites: 0, dmgDea
   potions: 0, parries: 0, dodges: 0, deaths: 0, bounties: 0, eliteBounties: 0, maxHit: 0, crits: 0, casts: 0, shouts: 0, temper: 0, rune: 0, brew: 0,
   events: {}, eventsTotal: 0, travels: 0, gathered: 0, starmetal: 0, jewels: 0, legendaries: 0, salvaged: 0, reforged: 0,
   delves: {}, delveClears: 0, delveTier: -1, delveFast: 0, arenaWave: 0 });
-const fresh = () => ({ earned: {}, feats: {}, title: null, S: freshStats() });
+const fresh = () => ({ earned: {}, feats: {}, title: null, noTitle: false, S: freshStats() });
 let A = fresh(), S = A.S;
 const META_KEY = 'ashvale_meta_v1';   // deaths are kept outside the save: loading after dying must not forget them
 const readMeta = () => { try { return JSON.parse(localStorage.getItem(META_KEY)) || {}; } catch { return {}; } };
