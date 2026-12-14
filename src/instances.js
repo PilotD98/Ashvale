@@ -268,9 +268,9 @@ function updateLights(dt) {
     p.k = Math.max(0, Math.min(1, p.k + (keep ? 1 : -1) * Math.max(dt, 0.016) * 3));
     if (!keep && p.k <= 0) {
       p.a = near.find(a => !pool.some(o => o.a === a)) || null;
-      if (p.a) { p.l.position.copy(p.a.pos); p.l.color.copy(p.a.color); p.l.distance = p.a.range; }
+      if (p.a) { p.l.position.copy(p.a.pos); p.l.color.copy(p.a.color); p.l.distance = p.a.range * 1.3; }
     }
-    p.l.intensity = p.a ? p.a.power * p.k * (0.88 + Math.sin(t * 9 + p.l.position.x * 1.7) * 0.08 + Math.sin(t * 23 + p.l.position.z) * 0.04) : 0;
+    p.l.intensity = p.a ? p.a.power * 1.7 * p.k * (0.88 + Math.sin(t * 9 + p.l.position.x * 1.7) * 0.08 + Math.sin(t * 23 + p.l.position.z) * 0.04) : 0;
   }
 }
 let hemiGround = null;

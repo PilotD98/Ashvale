@@ -153,7 +153,7 @@ const depths = defineInstance({
   origin: { x: 3000, z: -600 }, floorY: 60,
   door: { x: LOCATIONS.barrow.x, z: LOCATIONS.barrow.z - 13 }, out: { x: LOCATIONS.barrow.x, z: LOCATIONS.barrow.z - 9, yaw: Math.PI },
   start: { x: 0, z: 2.4, yaw: 0 }, exit: { x: 0, z: 4.2 }, chest: { x: 6, z: -102.2 },
-  env: { fog: 0x05080e, density: 0.03, hemi: 0x5a6a8a, hemiGround: 0x1a1c24, hemiI: 0.5 },
+  env: { fog: 0x05080e, density: 0.024, hemi: 0x8690a8, hemiGround: 0x2a2c34, hemiI: 0.75 },
   build(K) {
     const wall = M.stone(0x8f9098), floor = M.rock(0x7c7e86), ceil = M.rock(0x55565e), trim = M.stone(0xb8bac0), lidM = M.stone(0x6a6c78), bone = M.bone(), base = { wall, floor, ceil, trim };
     K.room({ ...base, x: 0, z: 0, w: 8, d: 10, h: 5, doors: [{ side: 'n', at: 0, w: 4, h: 3.6 }] });
@@ -171,7 +171,7 @@ const depths = defineInstance({
     for (const z of [-21, -26, -31, -36]) for (const s of [-1, 1]) K.pillar(trim, s * 4.6, z, 0.55, 7);
     for (const z of [-22, -28, -34]) for (const s of [-1, 1]) sarcophagus(K, wall, lidM, s * 7.9, z, false);
     K.brazier(-2.6, -19.5, BLUE, 44); K.brazier(2.6, -19.5, BLUE, 44); K.brazier(-6.5, -37.2, BLUE, 44); K.brazier(6.5, -37.2, BLUE, 44);
-    K.torch(-9, -28, 1, 0, BLUE, 26, 18, 3); K.torch(9, -28, -1, 0, BLUE, 26, 18, 3);
+    K.torch(-9, -28, 1, 0, 0xffa050, 30, 20, 3); K.torch(9, -28, -1, 0, 0xffa050, 30, 20, 3);
     K.banner(0x1a2a44, -3.6, 2.4, -38.9, 0, 1.2, 3.4); K.banner(0x1a2a44, 3.6, 2.4, -38.9, 0, 1.2, 3.4);
     sigils(K, BLUE, 0, 3.0, -38.95, 0, 1, 7, 11);
     rubble(K, wall, -7, -18.5, 8, 5); rubble(K, wall, 6.5, -24.6, 5, 6, 0.8); rubble(K, bone, 2, -33, 6, 7, 0.6);
@@ -210,7 +210,7 @@ const depths = defineInstance({
     this.coffins = [];
     for (const z of [-85, -93, -101]) for (const s of [-1, 1]) this.coffins.push(coffin(K, lidM, 6 + s * 13.5, z, -s, 0));
     K.brazier(-4, -83, BLUE, 50, 28); K.brazier(16, -83, BLUE, 50, 28); K.brazier(-4, -103, BLUE, 50, 28); K.brazier(16, -103, BLUE, 50, 28);
-    K.brazier(1.5, -104.5, 0x8ad8ff, 40); K.brazier(10.5, -104.5, 0x8ad8ff, 40);
+    K.brazier(1.5, -104.5, 0xffa050, 46); K.brazier(10.5, -104.5, 0xffa050, 46);
     for (const x of [-2, 2.5, 9.5, 14]) K.banner(0x16263e, x, 1.6, -106.85, 0, 1.5, 5);
     rubble(K, wall, 17, -90, 9, 15, 1.6); rubble(K, bone, -5, -96, 7, 16);
     for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; K.box(glow(BLUE, 1.2), 1.0, 0.03, 0.12, 6 + Math.cos(a) * 5, -3.98, -93 + Math.sin(a) * 5, -a); }
@@ -283,7 +283,7 @@ const deep = defineInstance({
   origin: { x: 3000, z: -200 }, floorY: 60,
   door: { x: LOCATIONS.mine.x + 16, z: LOCATIONS.mine.z - 8 }, out: { x: LOCATIONS.mine.x + 12.5, z: LOCATIONS.mine.z - 8, yaw: Math.PI / 2 },
   start: { x: 0, z: 1.6, yaw: 0 }, exit: { x: 0, z: 3.2 }, chest: { x: 39, z: -89.8 },
-  env: { fog: 0x0a0705, density: 0.028, hemi: 0x7a6650, hemiGround: 0x1c1610, hemiI: 0.5 },
+  env: { fog: 0x0a0705, density: 0.022, hemi: 0x8a7a68, hemiGround: 0x2a2218, hemiI: 0.7 },
   build(K) {
     const wall = M.rock(0x8a7c6c), floor = triMat('dirt', 0x9a8a78, { scale: 0.3 }), ceil = M.rock(0x5a5048), logs = M.logs(0xa89078), planks = M.planks(0xb89870), iron = M.iron(0x4a4a4a), rockD = M.rock(0x6a6058);
     const base = { wall, floor, ceil }, AMBER = 0xffa040, FUNGUS = 0x40e0b0;
@@ -434,7 +434,7 @@ const sanctum = defineInstance({
   origin: { x: 3000, z: 200 }, floorY: 60,
   door: { x: LOCATIONS.blackroot.x - 1, z: LOCATIONS.blackroot.z - 8.4 }, out: { x: LOCATIONS.blackroot.x - 1, z: LOCATIONS.blackroot.z - 5, yaw: Math.PI },
   start: { x: 0, z: 1.6, yaw: 0 }, exit: { x: 0, z: 3.2 }, chest: { x: 0, z: -116 },
-  env: { fog: 0x08040c, density: 0.027, hemi: 0x6a5488, hemiGround: 0x180e20, hemiI: 0.5 },
+  env: { fog: 0x08040c, density: 0.022, hemi: 0x84749c, hemiGround: 0x241a2c, hemiI: 0.7 },
   build(K) {
     const wall = M.stone(0x6c6078), floor = M.stone(0x4a4254), ceil = M.rock(0x3a3242), trim = M.stone(0x9488a4), rootM = M.logs(0x5a5058), base = { wall, floor, ceil, trim };
     K.room({ ...base, x: 0, z: 0, w: 8, d: 8, h: 5, doors: [{ side: 'n', at: 0, w: 4, h: 3.6 }] });
