@@ -31,7 +31,7 @@ export function waveList(w) {
   if (w >= 9) fams.push(ORDER[Math.floor(Math.random() * 5)]);
   let budget = 2.6 + w * 1.25; const cap = 1 + w * 0.35, out = [];
   for (let guard = 0; guard < 40 && out.length < 9; guard++) {
-    const f = FAM[fams[guard % fams.length]].filter(([, c]) => c <= budget + 0.25 && c <= cap + 0.35);
+    const f = FAM[fams[guard % fams.length]].filter(([, c]) => c <= budget + 0.25 && c <= cap);
     if (!f.length) { if (guard > fams.length * 2) break; continue; }
     const [type, c] = f[Math.floor(Math.random() * f.length)];
     out.push(type); budget -= c;
