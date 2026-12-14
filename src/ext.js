@@ -22,6 +22,11 @@
 //   parry(src)  dodge()  death()  cast(abilityId)  potion(itemId)  shout()
 //   craft(kind, id)          kind: 'temper' | 'rune' | 'brew'
 //   skillUp(skillId, level)  perk(perkId)
+// Instances (instances.js) emit:
+//   instanceEnter(id, tier)  instanceLeave(id, reason)   reason: 'exit' | 'death' | 'done' | 'reset'
+//   instanceClear({ id, tier, time })      a delve's boss fell (id 'depths' | 'deep' | 'sanctum', tier 0/1/2, time in seconds)
+//   instanceLoot({ id, tier, chestPos })   the reward chest of a cleared delve was opened
+//   arenaWave({ wave })                    a Proving Ground wave was beaten
 const listeners = {};
 export function on(name, fn) { (listeners[name] || (listeners[name] = [])).push(fn); }
 export function emit(name, a, b) { const l = listeners[name]; if (l) for (let i = 0; i < l.length; i++) l[i](a, b); }

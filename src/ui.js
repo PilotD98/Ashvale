@@ -428,6 +428,7 @@ function renderControls(from) {
   G.ui = from;
 }
 export function showDeath() {
+  if (G.instance) return;   // a death inside an instance is handled by the instance (you wake at its entrance)
   setTimeout(() => {
     openUI('death');
     showPanel(`<div class="title small death"><div class="logo">You Died</div><div class="menu">
