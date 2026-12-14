@@ -127,8 +127,9 @@ const npcName = (id) => { const d = NPC_DEFS.find(n => n.id === id) || G.npcs.fi
 
 // ---------------------------------------------------------------- books
 // Twelve books and notes left around the valley. `at` is where the stand is put (nudged to clear ground at build).
+// Stands are kept well away from people, so a book never takes the interaction prompt from a conversation.
 export const BOOKS = [
-  { id: 'winters', title: 'Three Hundred Winters', where: 'Ashvale, by the elder\'s door', at: [3.5, -15], col: 0x6a2a22,
+  { id: 'winters', title: 'Three Hundred Winters', where: 'Ashvale, by the elder\'s door', at: [5.5, -12.5], col: 0x6a2a22,
     text: ['The first village in this valley had another name. It is not written anywhere, because everything it was written on burned.',
       'The songs say the dragon came down from Frostspire in the last week of harvest and made one pass over the roofs. The ones who lived were in the fields. They came back to a valley floor of grey ash, knee deep, still warm, and they built on it because the ash grew barley better than the soil ever had.',
       'They called the new place Ashvale. They raised no wall, the first generation. What would a wall do?',
@@ -138,7 +139,7 @@ export const BOOKS = [
       'The rock up here has run like wax. There is a hollow under the summit the shape of something coiled, and the snow does not settle in it. I put my hand on the stone and it was warm.',
       'It does not hoard gold, whatever the children are told. It hoards the mountain. Every elk and sheep it takes it carries up here and eats facing the valley, where it can see the smoke of our chimneys. I think it is counting us.',
       'The old people forced it out of the sky with a Word. I do not have a Word. I have a rope and a bad knee, and I am going down while I still can.'] },
-  { id: 'muster', title: 'Greywatch Muster Roll, Final Leaf', where: 'Ashvale, by the watch post', at: [-9.5, 38], col: 0x2a4a7a,
+  { id: 'muster', title: 'Greywatch Muster Roll, Final Leaf', where: 'Ashvale, by the watch post', at: [-6, 41.5], col: 0x2a4a7a,
     text: ['Garrison of Greywatch Keep, by the crown\'s commission, to hold the south pass against all armies.',
       'Strength at midsummer: one captain, two sergeants, forty-four spears. Pay in arrears: fourteen months. Armies sighted in the pass since the keep was raised: none.',
       'At the autumn muster the company voted to stand down and go home to the harvest. Carried, forty-one to six. The captain surrendered the commission and the keys.',
@@ -149,7 +150,7 @@ export const BOOKS = [
       'Two. Redfang answers to us. The mine answers to us. Any camp that keeps its tenth back loses its chief, and the next chief pays double.',
       'Three. Plate is oiled nightly. Drill at dawn. A man who lets his edge rust goes back to the fields, if they will have him.',
       'Four. Ashvale is not to be touched. Their captain served here. He will come himself one day, or send someone, and I want him to find a garrison when he does. Let him see that one of us kept the watch.'] },
-  { id: 'deacon', title: 'A Deacon\'s Letter, Unsent', where: 'Brindleford chapel', at: [317.5, 81], col: 0x7a7a6a,
+  { id: 'deacon', title: 'A Deacon\'s Letter, Unsent', where: 'Brindleford chapel', at: [320, 84], col: 0x7a7a6a,
     text: ['Sister Ylva. You will not read this, because I am not going to give it to you.',
       'I buried Asta on the Monday, the boys on the Wednesday, and I read the rite over each of them as I have read it over two hundred others, and for the first time I listened to the words. We tell them: go on, the door is open, do not look back. Who are we to tell them that? Who asked them?',
       'There is an older rite. The fen people had it before the chapel came. It does not say go on. It says wait.',
@@ -259,7 +260,7 @@ registerPlace((scene) => {
     const glint = new THREE.Mesh(glintG, gold); glint.position.y = 1.25; g.add(glint);
     scene.add(g); addCircle(x, z, 0.38, 1);
     const st = { book: b, g, glint, pos: new THREE.Vector3(x, y, z) };
-    st.it = { kind: 'custom', book: b.id, pos: st.pos, range: 2.8, label: `Read "${b.title}"`, act: () => readBook(b.id) };
+    st.it = { kind: 'custom', book: b.id, pos: st.pos, range: 2.4, label: `Read "${b.title}"`, act: () => readBook(b.id) };
     stands.push(st);
   }
 });
