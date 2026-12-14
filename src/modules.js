@@ -9,3 +9,4 @@ import './gear.js';
 import './codex.js';
 import './achievements.js';
 import './settings.js';
+import './story.js';
