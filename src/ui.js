@@ -52,7 +52,7 @@ export function damageFlash(k) { const d = $('damage-flash'); d.style.opacity = 
 // Damage numbers and short callouts ("Staggered", "Parried") that rise from where a blow landed.
 const floats = [], FV = new THREE.Vector3();
 export function floatText(e, text, cls = '') {
-  const box = $('floats'); if (!box || floats.length > 40) return;
+  const box = $('floats'); if (!box || floats.length > 40 || (G.noDmgNums && typeof text === 'number')) return;
   const el = document.createElement('div'); el.className = 'ft ' + cls; el.textContent = text; box.appendChild(el);
   const h = e.def ? e.def.height : 1.6;
   floats.push({ el, x: e.pos.x + (Math.random() - 0.5) * 0.6, y: e.pos.y + h * (typeof text === 'number' ? 0.9 : 1.15), z: e.pos.z + (Math.random() - 0.5) * 0.6, t: 0, life: typeof text === 'number' ? 0.9 : 1.3 });
@@ -215,8 +215,7 @@ export function openJournal(tab) {
 function renderJournal() {
   const tabs = [['skills', 'Skills', 'K'], ['magic', 'Magic', 'P'], ['inventory', 'Inventory', 'I'], ['quests', 'Quests', 'J'], ['map', 'Map', 'M'], ...extTabs.map(t => [t.id, t.label, t.key || ''])];
   const ext = extTabs.find(t => t.id === journalTab);
-  if (ext) body = ext.html();
-  let body = '';
+  let body = ext ? ext.html() : '';
   if (journalTab === 'inventory') body = invHTML();
   if (journalTab === 'quests') body = questsHTML();
   if (journalTab === 'skills') body = skillsHTML();
@@ -407,7 +406,7 @@ export function renderTitle() {
   G.ui = 'title';
   $('hud').classList.add('hidden');
   showPanel(`<div class="title"><div class="logo">ASHVALE</div><div class="subtitle">The Dragon of Frostspire</div>
-    <div class="menu">${hasSave() ? '<button data-act="continue">Continue</button>' : ''}<button data-act="start">New Game</button><button data-act="controls">Controls</button><button data-act="gfx">Graphics: ${G.low ? 'Low' : 'High'}</button></div>
+    <div class="menu">${hasSave() ? '<button data-act="continue">Continue</button>' : ''}<button data-act="start">New Game</button><button data-act="controls">Controls</button>${extActions.settings ? '<button data-act="settings">Settings</button>' : ''}<button data-act="gfx">Graphics: ${G.low ? 'Low' : 'High'}</button></div>
     <p class="dim small">A first-person fantasy RPG · Saves in your browser · v2.0 "The Wider Valley"</p></div>`, 'full');
 }
 export function renderPause() {

@@ -1,15 +1,17 @@
 // Tiny synthesized sound effects via WebAudio — no asset files needed.
-let ctx = null, master = null, noiseBuf = null;
+let ctx = null, master = null, noiseBuf = null, volMul = 1;
 export function initAudio() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
   try {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0.35; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = 0.35 * volMul; master.connect(ctx.destination);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   } catch (e) { ctx = null; }
 }
 export function setVolume(v) { if (master) master.gain.value = v; }
+// Master volume from the Settings screen: 0–1.5, applied on top of the base level (works before the audio context exists).
+export function setMasterVolume(m) { volMul = m; if (master) master.gain.value = 0.35 * m; }
 
 function tone(freq, dur, type = 'sine', vol = 0.3, slide = 0, delay = 0) {
   if (!ctx) return;
@@ -57,5 +59,7 @@ export const sfx = {
   star: () => { tone(1800, 1.4, 'sine', 0.12, 0.25); noise(1.2, 0.2, 3000, 1, 'bandpass', 0.2); },
   event: () => { [294, 392, 494].forEach((f, i) => tone(f, 0.7, 'triangle', 0.12, 1, i * 0.14)); },
   forge: () => { tone(700, 0.18, 'square', 0.12, 0.6); noise(0.12, 0.3, 2500, 2); tone(520, 0.3, 'triangle', 0.1, 0.8, 0.22); noise(0.12, 0.3, 2500, 2, 'bandpass', 1, 0.22); },
+  deed: () => { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.55, 'triangle', 0.13, 1, i * 0.09)); tone(1568, 0.9, 'sine', 0.07, 1, 0.36); noise(0.5, 0.06, 6000, 2, 'bandpass', 1, 0.36); },
+  jewel: () => { tone(1175, 0.18, 'sine', 0.12); tone(1568, 0.3, 'sine', 0.1, 1, 0.08); tone(2349, 0.5, 'sine', 0.06, 1, 0.16); },
   mine: () => { noise(0.09, 0.3, 1800, 2); tone(320, 0.12, 'square', 0.08, 0.6); },
 };

@@ -22,6 +22,11 @@
 //   parry(src)  dodge()  death()  cast(abilityId)  potion(itemId)  shout()
 //   craft(kind, id)          kind: 'temper' | 'rune' | 'brew'
 //   skillUp(skillId, level)  perk(perkId)
+// Feature modules emit a few of their own (listen freely, they may never fire in a given build):
+//   instanceClear({ id, tier, time })  instanceLoot({ id, tier, chestPos })  arenaWave({ wave })   (delves)
+//   jewel(item)  salvage(item, dust)  reforge(kind, item)                                           (gear.js)
+//   bookRead(id)  studied(enemyType)  met(npcId)                                                    (codex.js)
+//   deed(def, tier)                                                                                 (achievements.js)
 const listeners = {};
 export function on(name, fn) { (listeners[name] || (listeners[name] = [])).push(fn); }
 export function emit(name, a, b) { const l = listeners[name]; if (l) for (let i = 0; i < l.length; i++) l[i](a, b); }
@@ -40,6 +45,17 @@ export function refreshStats() {
   cache = c;
 }
 export const stat = (key) => cache[key] ?? (key.endsWith('Mul') ? 1 : 0);
+
+// COMBAT  addHitMod((e, h) => void) runs just before the player's damage lands on enemy e.
+// h = { dmg, crit, melee, spell }: change h.dmg or h.crit in place (bestiary bonuses, gear effects).
+export const hitMods = [];
+const HIT = { dmg: 0, crit: false, melee: false, spell: false };
+export function addHitMod(fn) { hitMods.push(fn); }
+export function runHitMods(e, dmg, crit, o) {
+  HIT.dmg = dmg; HIT.crit = crit; HIT.melee = !!o.melee; HIT.spell = !!o.spell;
+  for (let i = 0; i < hitMods.length; i++) hitMods[i](e, HIT);
+  return HIT;
+}
 
 // UI
 // registerTab({ id, label, key, html: () => string, after: (panelEl) => void })   a journal tab; `key` is the hint shown beside the label
