@@ -10,14 +10,13 @@ import { initUI, updateHUD, setPrompt, renderTitle, renderPause, openJournal, cl
 import { sfx } from './audio.js';
 import { emit, refreshStats } from './ext.js';
 import './modules.js';   // feature modules register themselves through ext.js
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { QUALITY, LOWQ, HIGHQ } from './quality.js';
+import { buildPost } from './post.js';
 
 // ---------------------------------------------------------------- renderer & scene
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const LOW = /quality=low/.test(location.search);
+// Three quality tiers (see quality.js). With the post chain on, anti-aliasing is done by its FXAA pass.
+const renderer = new THREE.WebGLRenderer({ antialias: LOWQ, powerPreference: 'high-performance' });
+const LOW = LOWQ;
 renderer.setPixelRatio(LOW ? 0.75 : Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = !LOW; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -26,15 +25,9 @@ document.getElementById('game').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 520);
 scene.add(camera);
-Object.assign(G, { renderer, scene, camera, low: LOW });
-// post-processing: subtle bloom on fire, magic and lit windows
-let composer = null;
-if (!LOW) {
-  composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.4, 0.45, 2.2));
-  composer.addPass(new OutputPass());
-}
+Object.assign(G, { renderer, scene, camera, low: LOW, quality: QUALITY });
+// post-processing: bloom, colour grade and FXAA (plus ambient occlusion and sun shafts on High)
+const post = buildPost(renderer, scene, camera), composer = post ? post.composer : null;
 
 const loading = document.getElementById('loading');
 setTimeout(() => {
@@ -46,6 +39,7 @@ setTimeout(() => {
   initUI();
   loading.remove();
   renderTitle();
+  G.titleMs = Math.round(performance.now());   // time until the title screen is up
   requestAnimationFrame(frame);
 }, 30);
 
@@ -152,7 +146,7 @@ document.addEventListener('pointerlockchange', () => {
   if (!G.locked && G.running && !G.ui && !G.player.dead) renderPause();
 });
 addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (post) post.setSize(innerWidth, innerHeight);
 });
 
 // ---------------------------------------------------------------- main loop
@@ -196,7 +190,8 @@ function stepOnce(dt, render = true) {
   }
   emit('frame', dt);
   if (!render) return;
-  if (composer) composer.render(); else renderer.render(scene, camera);
+  if (post) post.render(); else renderer.render(scene, camera);
+  if (!G.loadMs) G.loadMs = Math.round(performance.now());   // time to the first finished frame, for load-time checks
 }
 
 // handle for tinkering from the browser console
@@ -206,7 +201,7 @@ import * as LG from './logic.js';
 import * as UIm from './ui.js';
 import * as EN from './entities.js';
 import * as EXT from './ext.js';
-window.__mods = { PL, LG, UI: UIm, EN, EXT, triggerEvent };
+window.__mods = Object.assign(window.__mods || {}, { PL, LG, UI: UIm, EN, EXT, triggerEvent });   // feature modules may add themselves first
 Object.assign(G, { composer });
 // test hook: advance the simulation n frames and render once (used for automated screenshots)
 window.__step = (n = 1, dt = 0.05, render = true) => { for (let i = 0; i < n; i++) stepOnce(dt, render && i === n - 1); return render ? renderer.domElement.toDataURL('image/png') : null; };

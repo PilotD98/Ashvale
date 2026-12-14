@@ -1,4 +1,5 @@
 import { G } from './state.js';
+import { setQuality, nextQuality } from './quality.js';
 import { ITEMS, WEAPONS, ARMORS, ABILITIES, PERKS, SKILLS, STONES, QUESTS, LOCATIONS, BOUNTIES, WORLD_HALF, renownRank, xpForLevel } from './data.js';
 import { questText, questTargets, shopStock, shopTitle, setShop, fastTravel, buy, sell, buyPerk, raiseAttr, save, load, hasSave, newGame, giveWeapon, giveArmor, buyPrice, sellPrice, entryBase } from './logic.js';
 import { drinkPotion, armorRating, abilityCost, maxSp, shoutCooldown, refreshWeaponLook, skill, skillXpNeeded, perkState, armorType, temper, weaponBase, armorBase } from './player.js';
@@ -199,7 +200,7 @@ const handlers = {
   start: () => { initAudio(); $('hud').classList.remove('hidden'); G.running = true; newGame(); closeUI(); banner('Ashvale', 'Speak with Elder Maren'); },
   continue: () => { initAudio(); $('hud').classList.remove('hidden'); G.running = true; if (load()) { closeUI(); notify('Welcome back'); } },
   victoryok: () => closeUI(),
-  gfx: () => { location.search = G.low ? '' : '?quality=low'; },
+  gfx: () => { setQuality(nextQuality()); },
 };
 
 export function refreshPanel() {
@@ -407,7 +408,7 @@ export function renderTitle() {
   G.ui = 'title';
   $('hud').classList.add('hidden');
   showPanel(`<div class="title"><div class="logo">ASHVALE</div><div class="subtitle">The Dragon of Frostspire</div>
-    <div class="menu">${hasSave() ? '<button data-act="continue">Continue</button>' : ''}<button data-act="start">New Game</button><button data-act="controls">Controls</button><button data-act="gfx">Graphics: ${G.low ? 'Low' : 'High'}</button></div>
+    <div class="menu">${hasSave() ? '<button data-act="continue">Continue</button>' : ''}<button data-act="start">New Game</button><button data-act="controls">Controls</button><button data-act="gfx">Graphics: ${G.quality[0].toUpperCase() + G.quality.slice(1)}</button></div>
     <p class="dim small">A first-person fantasy RPG · Saves in your browser · v2.0 "The Wider Valley"</p></div>`, 'full');
 }
 export function renderPause() {
