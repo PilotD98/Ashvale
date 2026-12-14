@@ -223,6 +223,7 @@ function toast(d, tier, n, r) {
     const el = document.createElement('div'); el.className = 'deed-toast';
     el.innerHTML = `<div class="di">${CATS[d.cat].icon}</div><div class="dt"><div class="dh">Deed done</div><div class="dn">${esc(d.name)}${n > 1 ? ' ' + ROMAN[tier] : ''}</div>${r ? `<div class="dr">${esc(rewardText(r))}</div>` : ''}</div><div class="dp">+${ptsOf(d, tier)}</div>`;
     box.appendChild(el); sfx.deed();
+    while (box.children.length > 3) box.firstChild.remove();   // never more than three on screen
     setTimeout(() => el.remove(), 5200);
   }, wait));
   if (toastTimers.length > 40) toastTimers.splice(0, 20);
