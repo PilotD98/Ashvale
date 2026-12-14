@@ -5,3 +5,7 @@ import './instances.js';   // instanced interiors: framework, HUD, records
 import './delveMobs.js';   // the creatures of the delves
 import './delves.js';      // Hollowmere Depths, Stormcrag Deep, the Hollow Sanctum
 import './arena.js';       // the Proving Ground
+import './gear.js';
+import './codex.js';
+import './achievements.js';
+import './settings.js';

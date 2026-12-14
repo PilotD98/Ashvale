@@ -197,3 +197,52 @@ button.mini { padding: 1px 7px; font-size: 12px; } button.mini.on { border-color
 .tmp { color: var(--gold); font-weight: bold; }
 .row.rune { opacity: .95; }
 .maplegend b { color: var(--gold); font-weight: normal; }
+
+/* ================= progression: deeds, codex, jewelry, settings (src/achievements.js, codex.js, gear.js, settings.js) ================= */
+.journal .tabs { flex-wrap: wrap; row-gap: 2px; } .journal .tabs button { padding: 6px 11px; }
+/* deed toast: bottom right, clear of the notifications and the quest tracker */
+#deed-toasts { position: fixed; right: 22px; bottom: 130px; display: flex; flex-direction: column-reverse; gap: 8px; pointer-events: none; z-index: 30; }
+.deed-toast { display: flex; align-items: center; gap: 14px; min-width: 300px; max-width: 400px; padding: 10px 16px 10px 12px; background: linear-gradient(90deg, rgba(34,27,14,.96), rgba(14,12,9,.92));
+  border: 1px solid var(--gold); border-left-width: 3px; box-shadow: 0 0 22px rgba(232,196,106,.25), 0 6px 20px #000; animation: deedin 5.2s forwards; }
+.deed-toast .di { width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--gold); border: 1px solid var(--line); border-radius: 50%; background: rgba(232,196,106,.08); }
+.deed-toast .dt { flex: 1; } .deed-toast .dh { font-size: 10px; letter-spacing: 3px; text-transform: uppercase; color: var(--dim); }
+.deed-toast .dn { font-size: 18px; color: #ffe7a8; letter-spacing: .5px; } .deed-toast .dr { font-size: 12px; color: #cfe6b8; }
+.deed-toast .dp { font-size: 20px; color: var(--gold); }
+@keyframes deedin { 0% { opacity: 0; transform: translateX(40px); } 6% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; transform: translateY(-8px); } }
+#hud-title { font-size: 12px; letter-spacing: 2px; color: var(--gold); text-shadow: 0 1px 3px #000; margin-top: -4px; }
+/* deeds tab */
+.deedhead { grid-template-columns: 1.1fr 2fr auto; }
+.titles { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.deedlist, .cxpage { min-width: 0; } .deedlist h3:first-child, .cxpage h3:first-child { margin-top: 2px; }
+.deed { display: flex; gap: 12px; align-items: flex-start; padding: 9px 10px; margin-bottom: 6px; background: rgba(255,255,255,.03); border-left: 2px solid var(--dim); }
+.deed .di { width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--dim); border: 1px solid rgba(255,255,255,.12); border-radius: 50%; }
+.deed .db { flex: 1; min-width: 0; } .deed .dn { font-size: 16px; } .deed .dd { font-size: 13px; color: #d9cfb5; }
+.deed .dr { font-size: 12px; color: #cfe6b8; margin-top: 2px; } .deed .dp { font-size: 15px; color: var(--dim); min-width: 44px; text-align: right; }
+.deed.done { border-color: var(--gold); background: rgba(232,196,106,.07); } .deed.done .di { color: #1b1610; background: var(--gold); border-color: var(--gold); } .deed.done .dn, .deed.done .dp { color: var(--gold); }
+.deed.part { border-color: #b8a888; } .deed.hid { opacity: .55; }
+.dbar { display: flex; align-items: center; gap: 10px; margin-top: 5px; } .dbar .xpbar { flex: 1; height: 5px; } .dbar span { font-size: 11px; color: var(--dim); min-width: 84px; text-align: right; }
+.pips { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: middle; } .pips i { width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid var(--dim); } .pips i.on { background: var(--gold); border-color: var(--gold); }
+/* codex tab */
+.cxnav { display: flex; gap: 4px; padding: 10px 0 8px; border-bottom: 1px solid var(--line); }
+.cxnav button { background: transparent; border-color: transparent; letter-spacing: 1px; } .cxnav button.on { border-bottom: 2px solid var(--gold); color: var(--gold); } .cxnav small { color: var(--dim); font-size: 11px; margin-left: 3px; }
+.cxgrp { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--dim); margin: 8px 0 2px; } .cxgrp:first-child { margin-top: 0; }
+.skill.unk { opacity: .4; cursor: default; } .cx .skill { padding: 5px 10px; } .cx .skill .sl { font-size: 13px; }
+.cxttl { font-size: 24px; letter-spacing: 2px; color: var(--gold); margin-bottom: 2px; } .cxttl .tag { vertical-align: middle; margin-left: 6px; }
+.cxpage .xpbar { margin: 6px 0 4px; height: 4px; } .cxpage p { line-height: 1.55; font-size: 15px; margin: 8px 0; } .cxline { font-style: italic; color: #d9cfb5; }
+.cxlore { color: var(--ink); }
+.cxbook { background: linear-gradient(rgba(60,48,28,.35), rgba(40,32,20,.25)); border: 1px solid var(--line); padding: 16px 26px 12px; max-width: 640px; }
+.cxbook p { font-size: 16px; line-height: 1.65; text-indent: 1.2em; margin: 10px 0; } .cxbook .cxttl { font-style: italic; letter-spacing: 1px; }
+/* jewelry (inventory section) and rarity colours */
+.notif.jw { border-left-width: 3px; } .notif.jw.r0 { border-color: #c9c4b8; color: #e2ddd0; } .notif.jw.r1 { border-color: #6fcf6a; color: #a8eba4; }
+.notif.jw.r2 { border-color: #5aa7ff; color: #a8d0ff; } .notif.jw.r3 { border-color: #b97aff; color: #dcbcff; } .notif.jw.r4 { border-color: #ff9d3a; color: #ffc98a; font-size: 15px; }
+.jw { padding: 6px 6px 7px; border-bottom: 1px solid rgba(255,255,255,.05); } .jw.eq { background: rgba(232,196,106,.06); border-left: 2px solid var(--gold); } .jw.empty { opacity: .7; }
+.jwh { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; } .jn { font-size: 15px; }
+.jwl { display: flex; align-items: center; gap: 6px; margin-top: 3px; } .jwl > span { flex: 1; min-width: 0; } .jwl button { padding: 2px 9px; font-size: 13px; white-space: nowrap; }
+.jwfx { color: #ffc98a; font-style: italic; } .jwc b { font-weight: normal; margin-right: 6px; white-space: nowrap; } .jwc .up { color: #8ad89a; } .jwc .dn { color: #e8907a; }
+.jwbar { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; padding-bottom: 4px; border-bottom: 1px solid var(--line); } .jwbar > span:first-child { margin-right: 8px; }
+/* settings screen */
+.settings { background: var(--panel); border: 1px solid var(--line); padding: 14px 24px; width: min(600px, 92vw); text-align: left; }
+.set-row { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 4px 14px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.06); } .set-row:last-child { border-bottom: 0; }
+.set-row .sk { color: var(--gold); letter-spacing: 1px; } .set-row .sc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .set-row .sn { grid-column: 2; }
+.set-row button.mini { padding: 4px 12px; font-size: 14px; } .set-row .sv { min-width: 52px; text-align: right; color: var(--ink); font-size: 14px; }
+.set-row input[type=range] { flex: 1; accent-color: #e8c46a; height: 4px; cursor: pointer; }

@@ -7,7 +7,7 @@ import { damageEnemy, forceDragonLand } from './entities.js';
 import { sfx } from './audio.js';
 import { clamp } from './util.js';
 import { notify, damageFlash, showDeath, floatText } from './ui.js';
-import { emit, stat } from './ext.js';
+import { emit, stat, runHitMods } from './ext.js';
 import { addXP } from './logic.js';
 import { bootMaterial, outfitMaterial, bladeMaterial } from './charTex.js';
 import { bladeGeo } from './models.js';
@@ -210,6 +210,7 @@ export function playerHit(e, dmg, o = {}) {
     if (WEAPONS[G.equip.weapon].bane === 'undead' && e.def.undead) m *= 1.5;
   }
   dmg *= m;
+  { const h = runHitMods(e, dmg, crit, o); dmg = h.dmg; crit = h.crit; }   // feature modules may adjust the blow (see ext.js addHitMod)
   if (o.melee && G.runes.weapon === 'runeFlame') { dmg += 7; e.burnT = Math.max(e.burnT, 3); }
   if (o.melee && G.runes.weapon === 'runeFrost') { dmg += 4; e.slowT = Math.max(e.slowT, 2.5); }
   dmg = damageEnemy(e, dmg, { color: o.color ?? (o.melee && G.runes.weapon === 'runeFlame' ? 0xff8a2a : o.melee && G.runes.weapon === 'runeFrost' ? 0xbfeaff : undefined), crit, poise: o.poise, kind: o.spell ? 'spell' : '' });

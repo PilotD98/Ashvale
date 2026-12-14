@@ -136,9 +136,9 @@ addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('mousemove', (e) => {
   if (!G.locked || G.ui) return;
   const P = G.player;
-  P.yaw -= e.movementX * SENS;
+  P.yaw -= e.movementX * SENS * (G.sens || 1);
   G.swayX = (G.swayX || 0) + e.movementX; G.swayY = (G.swayY || 0) + e.movementY;
-  P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * SENS));
+  P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * SENS * (G.sens || 1)));
 });
 document.addEventListener('pointerlockchange', () => {
   G.locked = document.pointerLockElement === canvas;
