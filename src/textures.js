@@ -1,7 +1,9 @@
-// Procedural, tileable textures generated at load time (no image files needed),
-// plus the materials that use them: triplanar world-space mapping with derivative bump
-// for static scenery, and UV-mapped cloth/leather/fur/metal for characters.
+// Procedural, tileable textures generated at load time (no image files needed), each with a tangent-space
+// normal map derived from its height channel, plus the materials that use them: triplanar world-space
+// mapping (whiteout-blended normals) for static scenery, UV-mapped cloth/leather/fur/metal for characters,
+// and the scene-wide atmosphere (height fog and sun in-scatter) that every material shares.
 import * as THREE from 'three';
+import { LOWQ, HIGHQ } from './quality.js';
 
 // ------------------------------------------------------------------ periodic noise
 function h2(x, y, s) {
@@ -54,27 +56,85 @@ const sstep = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 
 
 // ------------------------------------------------------------------ texture factory
 const cache = {};
-function make(name, size, fn) {
-  if (cache[name]) return cache[name];
-  const data = new Uint8Array(size * size * 4), out = [0, 0, 0, 0];
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    fn(x / size, y / size, out);
-    const k = (y * size + x) * 4;
-    data[k] = cl(out[0]) * 255; data[k + 1] = cl(out[1]) * 255; data[k + 2] = cl(out[2]) * 255; data[k + 3] = cl(out[3]) * 255;
-  }
-  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+const ANISO = LOWQ ? 4 : HIGHQ ? 16 : 8;
+function dataTex(data, w, h, srgb, aniso = ANISO) {
+  const t = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; t.needsUpdate = true;
-  // separate linear grayscale height texture (for bumpMap on UV-mapped materials)
-  const hd = new Uint8Array(size * size * 4);
-  for (let i = 0; i < size * size; i++) { const h = data[i * 4 + 3]; hd[i * 4] = hd[i * 4 + 1] = hd[i * 4 + 2] = h; hd[i * 4 + 3] = 255; }
-  const b = new THREE.DataTexture(hd, size, size, THREE.RGBAFormat);
-  b.wrapS = b.wrapT = THREE.RepeatWrapping; b.magFilter = THREE.LinearFilter; b.minFilter = THREE.LinearMipmapLinearFilter; b.generateMipmaps = true; b.needsUpdate = true;
-  return (cache[name] = { map: t, bump: b });
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = aniso; t.needsUpdate = true;
+  return t;
+}
+// fn(u, v, o) writes o[0..2] = sRGB colour, o[3] = height and (for cut-out textures) o[4] = alpha.
+// Returns { map, nrm }: map = colour with height (or alpha, with opt.alpha) in A; nrm = tangent-space
+// normal map built from the height field (opt.relief scales its strength) with height in A.
+// A little cavity shading is baked into the colour so crevices stay dark where the light model has no AO.
+function make(name, size, fn, opt = {}) {
+  if (cache[name]) return cache[name];
+  const w = Array.isArray(size) ? size[0] : size, h = Array.isArray(size) ? size[1] : size;
+  const data = new Uint8Array(w * h * 4), nd = new Uint8Array(w * h * 4), hgt = new Float32Array(w * h), out = [0, 0, 0, 0, 1];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    out[4] = 1; fn(x / w, y / h, out);
+    const i = y * w + x, k = i * 4;
+    data[k] = cl(out[0]) * 255; data[k + 1] = cl(out[1]) * 255; data[k + 2] = cl(out[2]) * 255;
+    hgt[i] = cl(out[3]); data[k + 3] = (opt.alpha ? cl(out[4]) : hgt[i]) * 255;
+  }
+  const ks = (opt.relief ?? 1) * w / 85, ao = opt.ao ?? 0.9;
+  for (let y = 0; y < h; y++) {
+    const ym = ((y - 1 + h) % h) * w, yp = ((y + 1) % h) * w, y3m = ((y - 3 + h) % h) * w, y3p = ((y + 3) % h) * w, y0 = y * w;
+    for (let x = 0; x < w; x++) {
+      const xm = (x - 1 + w) % w, xp = (x + 1) % w, i = y0 + x, k = i * 4;
+      // Sobel gradient of the height field
+      const gx = (hgt[ym + xp] + 2 * hgt[y0 + xp] + hgt[yp + xp] - hgt[ym + xm] - 2 * hgt[y0 + xm] - hgt[yp + xm]) * 0.25;
+      const gy = (hgt[yp + xm] + 2 * hgt[yp + x] + hgt[yp + xp] - hgt[ym + xm] - 2 * hgt[ym + x] - hgt[ym + xp]) * 0.25;
+      const nx = -gx * ks, ny = -gy * ks, l = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      nd[k] = (nx * l * 0.5 + 0.5) * 255; nd[k + 1] = (ny * l * 0.5 + 0.5) * 255; nd[k + 2] = (l * 0.5 + 0.5) * 255; nd[k + 3] = hgt[i] * 255;
+      if (ao) {
+        const cav = hgt[i] - 0.25 * (hgt[y0 + (x + 3) % w] + hgt[y0 + (x - 3 + w) % w] + hgt[y3m + x] + hgt[y3p + x]);
+        const f = Math.max(0.7, Math.min(1.1, 1 + cav * ao));
+        data[k] = Math.min(255, data[k] * f); data[k + 1] = Math.min(255, data[k + 1] * f); data[k + 2] = Math.min(255, data[k + 2] * f);
+      }
+    }
+  }
+  return (cache[name] = { map: dataTex(data, w, h, true), nrm: dataTex(nd, w, h, false) });
 }
 
-// RGB in 0..1 (sRGB), A = height
+// two textures side by side in one atlas (left half | right half), so a tree is a single draw call
+const atlas = (left, right) => (u, v, o) => (u < 0.5 ? left(u * 2, v, o) : right(u * 2 - 1, v, o));
+// bark: tone 0 = rough brown conifer/oak bark, tone 1 = chalk-white birch with dark scars
+const barkFn = (tone) => (u, v, o) => {
+  const ridges = fbm2(u, v, 20, 3, 4, 51), fine = fbm(u, v, 32, 3, 52), plate = fbm2(u, v, 8, 6, 3, 53);
+  if (tone === 1) {
+    const band = sstep(0.6, 0.68, fbm2(u, v, 3, 36, 3, 54)), scar = sstep(0.68, 0.78, fbm(u, v, 5, 3, 55));
+    const g = 0.8 + fine * 0.12 - band * 0.5 - scar * 0.58;
+    o[0] = g; o[1] = g * 0.98; o[2] = g * 0.93; o[3] = cl(0.6 - band * 0.3 - scar * 0.4 + fine * 0.15);
+  } else {
+    const r = sstep(0.34, 0.62, ridges), fis = sstep(0.42, 0.3, ridges);
+    const g = 0.15 + r * 0.17 + fine * 0.07 + plate * 0.06 - fis * 0.06;
+    const moss = sstep(0.66, 0.8, fbm(u, v, 4, 4, 56)) * 0.5;
+    o[0] = mix(g * 1.2, 0.17, moss); o[1] = mix(g * 0.95, 0.24, moss); o[2] = mix(g * 0.75, 0.1, moss); o[3] = cl(r * 0.8 + fine * 0.2);
+  }
+  o[4] = 1;
+};
+// a spruce bough seen from outside: needle sprays hanging down (v = 1 at the branch, 0 at the tips) with a ragged cut-out fringe
+const boughFn = (u, v, o) => {
+  const spr = fbm2(u, v, 40, 3, 3, 71), d = fbm(u, v, 8, 4, 72), twig = fbm2(u, v, 12, 2, 3, 73);
+  const t = sstep(0.35, 0.7, spr) * 0.65 + d * 0.35, tip = sstep(0.5, 0.0, v), inner = 1 - sstep(0.6, 1.0, v) * 0.4;
+  o[0] = (0.1 + t * 0.17 + tip * 0.07) * inner; o[1] = (0.2 + t * 0.3 + tip * 0.12) * inner; o[2] = (0.11 + t * 0.13 + tip * 0.03) * inner;
+  const len = 0.06 + twig * 0.8 * (0.55 + 0.45 * fbm(u, 0.3, 6, 2, 74));
+  const gap = sstep(0.36, 0.5, fbm2(u, v, 28, 2, 2, 75));
+  o[3] = t; o[4] = sstep(len - 0.05, len + 0.03, v) * mix(gap, 1, sstep(0.3, 0.65, v));
+};
+// a mass of small leaves with gaps between them
+const leavesFn = (r, g, b) => (u, v, o) => {
+  const [f1, f2, id] = cell(u, v, 14, 61), n = fbm(u, v, 6, 4, 62), [g1] = cell(u, v, 31, 63);
+  const leaf = sstep(0.46, 0.26, f1), edge = sstep(0.0, 0.1, f2 - f1), small = sstep(0.38, 0.2, g1);
+  const m = Math.max(leaf * edge, small * 0.75), c = (0.36 + id * 0.34 + n * 0.14) * (0.6 + 0.4 * m);
+  o[0] = c * 0.6 * r; o[1] = c * 0.92 * g; o[2] = c * 0.36 * b;
+  o[3] = cl(m * 0.8 + n * 0.2); o[4] = sstep(0.3, 0.45, m + (n - 0.5) * 0.3);
+};
+
+// RGB in 0..1 (sRGB), o[3] = height
 export const TEX = {
   // Detail is kept below a quarter of the texel rate (planks are 1024 px because walls are seen up close),
   // so they stay sharp up close without shimmering at a distance.
@@ -89,11 +149,11 @@ export const TEX = {
     o[3] = bl * 0.55 + clump * 0.3 + tuft * 0.15;
   }),
   dirt: () => make('dirt', 512, (u, v, o) => {
-    const n = fbm(u, v, 6, 5, 4), [f1, , id] = cell(u, v, 40, 5), peb = sstep(0.4, 0.2, f1) * (id > 0.7 ? 1 : 0) * (0.5 + n);
+    const n = fbm(u, v, 6, 5, 4), [f1, , id] = cell(u, v, 40, 5), peb = sstep(0.4, 0.2, f1) * (id > 0.9 ? 1 : 0) * sstep(0.45, 0.6, n);
     const fine = fbm(u, v, 48, 3, 6), rut = sstep(0.55, 0.8, fbm2(u, v, 3, 24, 3, 7));
     o[0] = 0.31 + n * 0.17 + fine * 0.05; o[1] = 0.235 + n * 0.125 + fine * 0.04; o[2] = 0.155 + n * 0.085 + fine * 0.03;
     o[0] *= 1 - rut * 0.16; o[1] *= 1 - rut * 0.16; o[2] *= 1 - rut * 0.14;                      // cart ruts and puddled low spots
-    o[0] = mix(o[0], 0.44 + id * 0.12, peb * 0.65); o[1] = mix(o[1], 0.4 + id * 0.1, peb * 0.65); o[2] = mix(o[2], 0.35 + id * 0.08, peb * 0.65);
+    o[0] = mix(o[0], 0.4 + id * 0.1, peb * 0.5); o[1] = mix(o[1], 0.36 + id * 0.09, peb * 0.5); o[2] = mix(o[2], 0.31 + id * 0.07, peb * 0.5);
     o[3] = cl(n * 0.5 + fine * 0.15 + peb * 0.5 - rut * 0.25);
   }),
   rock: () => make('rock', 512, (u, v, o) => {
@@ -161,12 +221,38 @@ export const TEX = {
     o[0] = mix(g * 1.1, 0.2, moss); o[1] = mix(g * 0.85, 0.3, moss); o[2] = mix(g * 0.7, 0.14, moss);
     o[3] = cl(fv * 0.8 + n * 0.2 - gap * 0.6);
   }),
-  bark: () => make('bark', 256, (u, v, o) => {
-    const ridges = fbm2(u, v, 24, 3, 4, 51), fine = fbm(u, v, 32, 3, 52);
-    const r = sstep(0.35, 0.65, ridges);
-    const g = 0.18 + r * 0.16 + fine * 0.08;
-    o[0] = g * 1.2; o[1] = g * 0.95; o[2] = g * 0.75; o[3] = r * 0.8 + fine * 0.2;
+  bark: () => make('bark', 256, barkFn(0)),
+  plaster: () => make('plaster', 512, (u, v, o) => {
+    const n = fbm(u, v, 4, 5, 201), trowel = fbm2(u, v, 6, 20, 4, 202), fine = fbm(u, v, 48, 3, 203);
+    const [f1, f2] = cell(u, v, 7, 204), crack = sstep(0.03, 0.0, f2 - f1) * sstep(0.45, 0.7, fbm(u, v, 5, 3, 205));
+    const patch = sstep(0.7, 0.78, fbm(u, v, 4, 4, 206));             // daub fallen away: the woven wattle shows through
+    const stain = sstep(0.45, 0.85, fbm2(u, v, 14, 2, 3, 207)) * 0.5;   // rain streaks run down the wall
+    const g = 0.74 + n * 0.14 + (trowel - 0.5) * 0.08 + fine * 0.04 - crack * 0.3 - stain * 0.14;
+    const wat = fbm2(u, v, 4, 48, 3, 208);
+    o[0] = mix(g, 0.36 + wat * 0.16, patch); o[1] = mix(g * 0.95, 0.27 + wat * 0.12, patch); o[2] = mix(g * 0.84, 0.17 + wat * 0.08, patch);
+    o[3] = cl(mix(0.6 + n * 0.2 + (trowel - 0.5) * 0.25 + fine * 0.08 - crack * 0.5, 0.2 + sstep(0.4, 0.6, wat) * 0.25, patch));
   }),
+  // reed thatch laid in overlapping courses; v runs down the roof slope
+  thatch: () => make('thatch', 512, (u, v, o) => {
+    const t = v * 3 + (fbm(u, v, 24, 3, 211) - 0.5) * 0.3, fv = t - Math.floor(t);
+    const reed = fbm2(u, v, 160, 3, 3, 212), reed2 = fbm2(u, v, 48, 2, 3, 213), n = fbm(u, v, 5, 4, 214);
+    const butt = sstep(0.8, 1.0, fv), sh = sstep(0.0, 0.14, fv);
+    const g = (0.42 + reed * 0.2 + reed2 * 0.1 + n * 0.1) * (0.55 + 0.45 * sh) * (1 + butt * 0.14);
+    const old = sstep(0.5, 0.8, fbm(u, v, 4, 4, 215)), moss = sstep(0.7, 0.84, fbm(u, v, 6, 4, 216)) * 0.5;
+    o[0] = mix(g * mix(1.14, 0.8, old), 0.2, moss); o[1] = mix(g * mix(0.93, 0.74, old), 0.29, moss); o[2] = mix(g * mix(0.5, 0.6, old), 0.12, moss);
+    o[3] = cl(0.2 + fv * 0.6 + (reed - 0.5) * 0.3 + reed2 * 0.1);
+  }, { relief: 1.3 }),
+  conifer: () => make('conifer', [512, 256], atlas(barkFn(0), boughFn), { alpha: true, ao: 0 }),
+  broadleaf: () => make('broadleaf', [512, 256], atlas(barkFn(0), leavesFn(1, 1, 1)), { alpha: true, ao: 0 }),
+  birch: () => make('birch', [512, 256], atlas(barkFn(1), leavesFn(1.25, 1.08, 0.7)), { alpha: true, ao: 0 }),
+  // one arching fern frond: stem up the middle (v), leaflets either side
+  fern: () => make('fern', 128, (u, v, o) => {
+    const x = Math.abs(u - 0.5), wd = 0.46 * Math.pow(Math.sin(Math.PI * cl(v * 0.96 + 0.03)), 0.7) * (1 - v * 0.35);
+    const pin = (v * 13 + x * 2.6) % 1, leaflet = sstep(0.0, 0.18, pin) * sstep(0.85, 0.6, pin);
+    const a = Math.max(sstep(0.035, 0.02, x), (x < wd * (0.5 + 0.5 * leaflet) ? 1 : 0) * (leaflet > 0.15 ? 1 : 0));
+    const n = fbm(u, v, 8, 3, 221), c = 0.3 + n * 0.25 + (1 - x / 0.5) * 0.12;
+    o[0] = c * 0.5; o[1] = c * 0.9; o[2] = c * 0.3; o[3] = leaflet * 0.6 + n * 0.3; o[4] = a * (v > 0.03 ? 1 : 0);
+  }, { alpha: true, ao: 0 }),
   foliage: () => make('foliage', 256, (u, v, o) => {
     const [f1, f2, id] = cell(u, v, 20, 61), n = fbm(u, v, 8, 4, 62);
     const leaf = sstep(0.55, 0.15, f1), edge = sstep(0.0, 0.1, f2 - f1);
@@ -202,33 +288,102 @@ export const TEX = {
   }),
 };
 
-export function waterNormal() {
-  if (cache.waterN) return cache.waterN;
-  const size = 256, hgt = new Float32Array(size * size);
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) hgt[y * size + x] = fbm(x / size, y / size, 8, 5, 131);
+function normalFromHeight(hgt, size, k, extra) {
   const d = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const hx = hgt[y * size + (x + 1) % size] - hgt[y * size + (x - 1 + size) % size];
     const hy = hgt[((y + 1) % size) * size + x] - hgt[((y - 1 + size) % size) * size + x];
-    const nx = -hx * 6, ny = -hy * 6, nz = 1, l = Math.hypot(nx, ny, nz), k = (y * size + x) * 4;
-    d[k] = (nx / l * 0.5 + 0.5) * 255; d[k + 1] = (ny / l * 0.5 + 0.5) * 255; d[k + 2] = (nz / l * 0.5 + 0.5) * 255; d[k + 3] = 255;
+    const nx = -hx * k, ny = -hy * k, l = Math.hypot(nx, ny, 1), i = (y * size + x) * 4;
+    d[i] = (nx / l * 0.5 + 0.5) * 255; d[i + 1] = (ny / l * 0.5 + 0.5) * 255; d[i + 2] = (1 / l * 0.5 + 0.5) * 255; d[i + 3] = 255;
+    if (extra) extra(d, i, x / size, y / size);
   }
-  const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  return (cache.waterN = t);
+  return d;
 }
-
+// wind ripples: rolling swell plus sharper wavelets (ridged noise), as a normal map
+export function waterNormal() {
+  if (cache.waterN) return cache.waterN;
+  const size = 256, hgt = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size, r = 1 - Math.abs(fbm(u, v, 6, 4, 132) * 2 - 1);
+    hgt[y * size + x] = fbm(u, v, 5, 5, 131) * 0.6 + r * r * 0.4;
+  }
+  return (cache.waterN = dataTex(normalFromHeight(hgt, size, 7), size, size, false, 4));
+}
+// cloud noise: R = large soft shapes, G = billowy detail, B = fine wisps
 export function cloudTexture() {
   if (cache.clouds) return cache.clouds;
   const size = 512, d = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const n = fbm(x / size, y / size, 4, 6, 141), a = sstep(0.48, 0.75, n), k = (y * size + x) * 4;
-    const g = 230 + n * 25; d[k] = g; d[k + 1] = g; d[k + 2] = g + 5; d[k + 3] = a * 235;
+    const u = x / size, v = y / size, k = (y * size + x) * 4;
+    d[k] = fbm(u, v, 4, 6, 141) * 255; d[k + 1] = (1 - Math.abs(fbm(u, v, 9, 5, 142) * 2 - 1)) * 255; d[k + 2] = fbm(u, v, 22, 4, 143) * 255; d[k + 3] = 255;
   }
-  const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-  return (cache.clouds = t);
+  return (cache.clouds = dataTex(d, size, size, false, 1));
 }
+// shared detail texture: RG = fine grain normal for close-up relief, B and A = two soft noises for large-scale tone variation
+export function detailTexture() {
+  if (cache.detail) return cache.detail;
+  const size = 256, hgt = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size, [f1] = cell(u, v, 26, 151);
+    hgt[y * size + x] = fbm(u, v, 20, 4, 152) * 0.7 + cl(f1) * 0.3;
+  }
+  const d = normalFromHeight(hgt, size, 5, (d, i, u, v) => {
+    d[i + 2] = sstep(0.28, 0.72, fbm(u, v, 3, 4, 153)) * 255; d[i + 3] = sstep(0.3, 0.7, fbm(u, v, 7, 4, 154)) * 255;
+  });
+  return (cache.detail = dataTex(d, size, size, false, 4));
+}
+
+// ------------------------------------------------------------------ shared uniforms and atmosphere
+// One object per value, referenced by every material that needs it (world.js and weather.js write them).
+export const GFX = {
+  time: { value: 0 },
+  wet: { value: 0 },                                      // 0..1: how rain-soaked outdoor surfaces are
+  snow: { value: 52 },                                    // height of the snow line on scenery
+  wind: { value: new THREE.Vector4(0.8, 0.6, 1, 0) },     // xy = wind direction over the ground (x, z), z = strength
+  sunDir: { value: new THREE.Vector3(0.5, 0.7, 0.5) },    // toward the sun or moon, world space
+  sunCol: { value: new THREE.Color(1, 1, 1) },            // its colour times strength (leaf and grass translucency)
+  shaft: { value: 0 },                                    // strength of sun shafts (0 at night and under cloud)
+  fogP: { value: new Float32Array([0.05, 2, 0, 0]) },     // ground-fog falloff per metre, base height, ground-fog density, sun in-scatter
+  fogSun: { value: new Float32Array([0, 1, 0]) },         // direction the in-scatter glow comes from
+  fogSunCol: { value: new Float32Array([0, 0, 0]) },
+};
+// Fog for every material in the scene: the stock distance fog, plus a ground-fog layer that thins with
+// height (so it pools in valleys and over water) and a warm glow in the haze toward the sun.
+// The extra uniforms are typed arrays, which three shares by reference when it clones a material's
+// uniforms, so one write per frame reaches every program. With all of them zero this is plain FogExp2.
+THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\n varying float vFogDepth; varying vec3 vFogW;\n#endif';
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n vFogDepth = - mvPosition.z; vFogW = cameraPosition + mvPosition.xyz * mat3( viewMatrix );\n#endif';
+THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+  uniform vec3 fogColor; varying float vFogDepth; varying vec3 vFogW;
+  uniform vec4 gFogP; uniform vec3 gFogSun; uniform vec3 gFogSunCol;
+  #ifdef FOG_EXP2
+    uniform float fogDensity;
+  #else
+    uniform float fogNear; uniform float fogFar;
+  #endif
+#endif`;
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    vec3 fRay = vFogW - cameraPosition; float fDist = length( fRay ); fRay /= max( fDist, 1e-4 );
+    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * fDist * fDist );
+    float fT = clamp( gFogP.x * fRay.y * fDist, -6.0, 30.0 );
+    float fK = abs( fT ) > 0.001 ? ( 1.0 - exp( - fT ) ) / fT : 1.0;
+    float fOd = gFogP.z * fDist * exp( clamp( - gFogP.x * ( cameraPosition.y - gFogP.y ), -20.0, 3.0 ) ) * fK;
+    fogFactor = 1.0 - ( 1.0 - fogFactor ) * exp( - fOd );
+    vec3 fCol = fogColor + gFogSunCol * ( pow( max( dot( fRay, gFogSun ), 0.0 ), 8.0 ) * gFogP.w );
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fCol, fogFactor );
+  #else
+    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+  #endif
+#endif`;
+for (const k in THREE.ShaderLib) {
+  const u = THREE.ShaderLib[k].uniforms;
+  if (u && u.fogColor) { u.gFogP = { value: GFX.fogP.value }; u.gFogSun = { value: GFX.fogSun.value }; u.gFogSunCol = { value: GFX.fogSunCol.value }; }
+}
+// fog uniforms for a ShaderMaterial with fog: true
+export const fogUniforms = () => ({ fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, fogNear: { value: 1 }, fogFar: { value: 2 },
+  gFogP: GFX.fogP, gFogSun: GFX.fogSun, gFogSunCol: GFX.fogSunCol });
 
 // ------------------------------------------------------------------ shader snippets
 const TRI_VERT_DECL = 'varying vec3 vWPos; varying vec3 vWNorm;';
@@ -238,6 +393,7 @@ const TRI_VERT = `
     twp = instanceMatrix * twp; twn = mat3(instanceMatrix) * twn;
   #endif
   twp = modelMatrix * twp; vWPos = twp.xyz; vWNorm = normalize(mat3(modelMatrix) * twn);`;
+// kept for other modules that still bump from a height value
 export const BUMP_FN = `
 vec3 dBump(vec3 n, float h, float k) {
   vec2 dH = vec2(dFdx(h), dFdy(h)) * k;
@@ -245,49 +401,82 @@ vec3 dBump(vec3 n, float h, float k) {
   vec3 r1 = cross(sy, n), r2 = cross(n, sx); float det = dot(sx, r1);
   return normalize(abs(det) * n - sign(det) * (dH.x * r1 + dH.y * r2));
 }`;
+// snow settling on up-facing surfaces above the snow line (inside the valley only) and rain wetness;
+// expects wn (world normal), hgt (0..1 surface height), and writes diffuseColor / roughnessFactor
+export const WEATHER_SURFACE = `
+  float wsIn = step(abs(vWPos.x), 470.0) * step(abs(vWPos.z), 470.0);
+  float wsSnow = smoothstep(gSnow, gSnow + 8.0, vWPos.y + hgt * 5.0) * smoothstep(0.3, 0.7, wn.y + hgt * 0.25) * wsIn;
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.96), wsSnow * 0.92);
+  roughnessFactor = mix(roughnessFactor, 0.6, wsSnow);
+  float wsWet = gWet * (0.45 + 0.55 * smoothstep(0.0, 0.6, wn.y)) * (1.0 - wsSnow);
+  diffuseColor.rgb *= 1.0 - 0.32 * wsWet;
+  roughnessFactor = mix(roughnessFactor, 0.28, wsWet * 0.75);`;
 
-// Triplanar world-space textured standard material (for scenery: no UV stretching).
+// Triplanar world-space textured standard material (for scenery: no UV stretching), with
+// whiteout-blended tangent-space normals from the texture's normal map and a fine detail normal up close.
 const triCache = new Map();
 export function triMat(kind, color = 0xffffff, o = {}) {
   const key = kind + color + JSON.stringify(o);
   if (triCache.has(key)) return triCache.get(key);
-  const tex = TEX[kind]().map;
+  const T = TEX[kind](), det = detailTexture();
   const m = new THREE.MeshStandardMaterial({ color, roughness: o.roughness ?? 0.92, metalness: o.metalness ?? 0, emissive: o.emissive ?? 0, side: o.side ?? THREE.FrontSide });
   const scale = o.scale ?? 0.35, bump = o.bump ?? 1.2;
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.triMap = { value: tex }; sh.uniforms.triScale = { value: scale }; sh.uniforms.triBump = { value: bump };
+    Object.assign(sh.uniforms, { triMap: { value: T.map }, triNrm: { value: T.nrm }, triScale: { value: scale }, triBump: { value: bump * 0.8 },
+      gDetail: { value: det }, gWet: GFX.wet, gSnow: GFX.snow });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + TRI_VERT_DECL)
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n' + TRI_VERT);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      ${TRI_VERT_DECL} uniform sampler2D triMap; uniform float triScale; uniform float triBump; ${BUMP_FN}
-      vec4 triSample(vec3 p, vec3 n) {
-        vec3 b = pow(abs(n), vec3(4.0)); b /= (b.x + b.y + b.z);
-        return texture2D(triMap, p.zy * triScale) * b.x + texture2D(triMap, p.xz * triScale) * b.y + texture2D(triMap, p.xy * triScale) * b.z;
-      }`)
-      // a second, much larger sample breaks up the repeat on big walls and cliffs
-      .replace('#include <map_fragment>', 'vec3 triN = normalize(vWNorm); vec4 triC = triSample(vWPos, triN); float triMacro = triSample(vWPos * 0.13 + 3.7, triN).g; diffuseColor.rgb *= triC.rgb * 1.6 * mix(0.8, 1.2, smoothstep(0.22, 0.5, triMacro));')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal = dBump(normal, triC.a, triBump * 0.55 * (1.0 - smoothstep(14.0, 70.0, length(vViewPosition))));')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor *= mix(1.08, 0.82, triC.a);');
+      ${TRI_VERT_DECL} uniform sampler2D triMap, triNrm, gDetail; uniform float triScale, triBump, gWet, gSnow;`)
+      .replace('#include <map_fragment>', `
+        vec3 triN = normalize(vWNorm);
+        vec3 triB = pow(abs(triN), vec3(4.0)); triB /= (triB.x + triB.y + triB.z);
+        vec2 tuX = vWPos.zy * triScale, tuY = vWPos.xz * triScale, tuZ = vWPos.xy * triScale;
+        vec4 triC = texture2D(triMap, tuX) * triB.x + texture2D(triMap, tuY) * triB.y + texture2D(triMap, tuZ) * triB.z;
+        ${LOWQ ? 'diffuseColor.rgb *= triC.rgb * 1.6;' : `
+        // one soft, much larger noise breaks up the repeat on big walls and cliffs
+        float triMacro = texture2D(gDetail, (vWPos.xz + vWPos.y * 0.7) * 0.023 + 0.37).b;
+        diffuseColor.rgb *= triC.rgb * 1.6 * mix(0.78, 1.2, triMacro);`}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 nX = texture2D(triNrm, tuX).xyz * 2.0 - 1.0, nY = texture2D(triNrm, tuY).xyz * 2.0 - 1.0, nZ = texture2D(triNrm, tuZ).xyz * 2.0 - 1.0;
+          ${LOWQ ? '' : `
+          vec2 dn = (texture2D(gDetail, (tuX * triB.x + tuY * triB.y + tuZ * triB.z) * 6.1).rg * 2.0 - 1.0) * 0.45 * (1.0 - smoothstep(2.5, 12.0, length(vViewPosition)));
+          nX.xy += dn; nY.xy += dn; nZ.xy += dn;`}
+          nX = vec3(nX.xy * triBump + triN.zy, abs(nX.z) * triN.x);
+          nY = vec3(nY.xy * triBump + triN.xz, abs(nY.z) * triN.y);
+          nZ = vec3(nZ.xy * triBump + triN.xy, abs(nZ.z) * triN.z);
+          vec3 wn = normalize(nX.zyx * triB.x + nY.xzy * triB.y + nZ.xyz * triB.z);
+          float hgt = triC.a;
+          roughnessFactor *= mix(1.08, 0.82, hgt);
+          ${WEATHER_SURFACE}
+          #ifdef DOUBLE_SIDED
+            wn *= faceDirection;
+          #endif
+          normal = normalize(mat3(viewMatrix) * wn);
+        }`);
   };
-  m.customProgramCacheKey = () => 'tri';
+  m.customProgramCacheKey = () => 'tri2';
   triCache.set(key, m);
   return m;
 }
 
-// UV-mapped textured materials (characters, foliage, props)
+// UV-mapped textured materials (characters, foliage, props) with the texture's normal map
 const uvCache = new Map();
 export function uvMat(kind, color = 0xffffff, o = {}) {
   const key = kind + color + JSON.stringify(o);
   if (uvCache.has(key)) return uvCache.get(key);
   const t = TEX[kind]();
-  const map = o.repeat ? t.map.clone() : t.map, bump = o.repeat ? t.bump.clone() : t.bump;
-  if (o.repeat) { map.repeat.set(o.repeat, o.repeat); bump.repeat.set(o.repeat, o.repeat); map.needsUpdate = bump.needsUpdate = true; }
-  const m = new THREE.MeshStandardMaterial({ color, map, bumpMap: bump, bumpScale: o.bump ?? 1.5, roughness: o.roughness ?? 0.9, metalness: o.metalness ?? 0,
-    emissive: o.emissive ?? 0, emissiveIntensity: o.ei ?? 1, side: o.side ?? THREE.FrontSide, vertexColors: !!o.vertexColors });
+  const map = o.repeat ? t.map.clone() : t.map, nrm = o.repeat ? t.nrm.clone() : t.nrm;
+  if (o.repeat) { map.repeat.set(o.repeat, o.repeat); nrm.repeat.set(o.repeat, o.repeat); map.needsUpdate = nrm.needsUpdate = true; }
+  const b = (o.bump ?? 1.5) * 0.6;
+  const m = new THREE.MeshStandardMaterial({ color, map, normalMap: nrm, normalScale: new THREE.Vector2(b, b), roughness: o.roughness ?? 0.9, metalness: o.metalness ?? 0,
+    emissive: o.emissive ?? 0, emissiveIntensity: o.ei ?? 1, side: o.side ?? THREE.FrontSide, vertexColors: !!o.vertexColors, alphaTest: o.alphaTest ?? 0 });
   uvCache.set(key, m);
   return m;
 }
 
 export function swordMaterial() {
-  return new THREE.MeshStandardMaterial({ color: 0xc8ccd2, map: TEX.metal().map, roughness: 0.28, metalness: 0.9 });
+  const t = TEX.metal();
+  return new THREE.MeshStandardMaterial({ color: 0xc8ccd2, map: t.map, normalMap: t.nrm, normalScale: new THREE.Vector2(0.25, 0.25), roughness: 0.28, metalness: 0.9 });
 }
