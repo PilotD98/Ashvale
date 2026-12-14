@@ -130,8 +130,8 @@ export function resolveCollision(pos, r) {
       }
     }
   }
-  const lim = HALF - 6;
-  pos.x = clamp(pos.x, -lim, lim); pos.z = clamp(pos.z, -lim, lim);
+  const lim = HALF - 6;   // the valley's edge; instanced interiors are built far outside it
+  if (!G.instance) { pos.x = clamp(pos.x, -lim, lim); pos.z = clamp(pos.z, -lim, lim); }
   return hit;
 }
 

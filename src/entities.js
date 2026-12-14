@@ -16,6 +16,8 @@ const def0 = (e) => e.def;
 const respawnQueue = [];
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+// a model may bring its own animator as userData.parts.anim (same signature as animQuad / animHumanoid)
+const animOf = (p) => p.anim || (p.quad ? animQuad : animHumanoid);
 function buildModel(type) {
   if (extModels[ENEMIES[type].model]) return extModels[ENEMIES[type].model]();
   switch (ENEMIES[type].model) {
@@ -171,6 +173,8 @@ function alertNearby(src) {
 export function damageEnemy(e, amt, o = {}) {
   if (e.dead) return 0;
   if (e.affix === 'ironhide') amt *= 0.67;
+  // e.dmgTakenMul: a per-enemy multiplier set by scripted fights (0 = warded, above 1 = exposed)
+  if (e.dmgTakenMul !== undefined) { amt *= e.dmgTakenMul; if (amt <= 0) { floatText(e, 'Warded', 'stagger'); return 0; } }
   e.hp -= amt;
   floatText(e, Math.max(1, Math.round(amt)), o.crit ? 'crit' : o.kind || '');
   // poise: enough pressure breaks an enemy's guard and leaves it reeling
@@ -251,7 +255,7 @@ export function updateEnemies(dt) {
       if (e.type === 'dragon') { e.pos.y = Math.max(ground(e.pos.x, e.pos.z), e.pos.y - 15 * dt); e.mesh.position.copy(e.pos); e.mesh.rotation.z = f * 0.4; }
       else if (e.deadT < 2.5) {
         e.anim.deadT = e.deadT; e.anim.atk = 0; e.anim.hitT = 0; e.anim.move = 0; e.anim.stun = false;
-        (e.parts.quad ? animQuad : animHumanoid)(e.parts, e.anim, dt);
+        animOf(e.parts)(e.parts, e.anim, dt);
         hitFlash(e, 0);
       }
       // named enemies carry quest items, so their bodies stay until searched
@@ -288,7 +292,8 @@ export function updateEnemies(dt) {
     const distHome = Math.hypot(e.pos.x - e.home.x, e.pos.z - e.home.z);
     if (P.dead && e.state === 'chase') e.state = 'return';
 
-    if (e.stunT <= 0) {
+    // e.script(e, dt): scripted enemies (boss charges, channelers) return true to take over from the AI this frame
+    if (e.stunT <= 0 && !(e.script && e.script(e, dt))) {
       if (e.state === 'idle') {
         e.wanderT -= dt;
         if (e.wanderT <= 0) { const a = Math.random() * 6.28, r = Math.random() * 9; e.wander = { x: e.home.x + Math.cos(a) * r, z: e.home.z + Math.sin(a) * r }; e.wanderT = rand(4, 9); }
@@ -385,7 +390,7 @@ export function updateEnemies(dt) {
     const A = e.anim;
     A.phase = e.phase; A.move = Math.min(1, e.moving / (e.parts.quad ? 7 : 5.5)); A.stance = e.state === 'chase' && d < 12 && !e.fleeT;
     A.atk = Math.max(0, e.atk); A.hitT = e.hitT; A.stun = e.stunT > 0.3; A.deadT = -1;
-    if (d < 90) (e.parts.quad ? animQuad : animHumanoid)(e.parts, A, dt);
+    if (d < 90) animOf(e.parts)(e.parts, A, dt);
     hitFlash(e, e.hitT);
   }
 }
