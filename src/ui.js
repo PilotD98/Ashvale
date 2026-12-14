@@ -411,7 +411,7 @@ export function renderTitle() {
   $('hud').classList.add('hidden');
   showPanel(`<div class="title"><div class="logo">ASHVALE</div><div class="subtitle">The Dragon of Frostspire</div>
     <div class="menu">${hasSave() ? '<button data-act="continue">Continue</button>' : ''}<button data-act="start">New Game</button><button data-act="controls">Controls</button>${extActions.settings ? '<button data-act="settings">Settings</button>' : ''}<button data-act="gfx">Graphics: ${G.quality[0].toUpperCase() + G.quality.slice(1)}</button></div>
-    <p class="dim small">A first-person fantasy RPG · Saves in your browser · v2.0 "The Wider Valley"</p></div>`, 'full');
+    <p class="dim small">A first-person fantasy RPG · Saves in your browser · v3.0 "The King Under the Root"</p></div>`, 'full');
 }
 export function renderPause() {
   openUI('pause');

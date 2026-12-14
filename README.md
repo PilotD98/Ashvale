@@ -11,6 +11,16 @@ Saves are stored in each player's browser for your Pages address. The game needs
 
 Slow computer? Switch **Graphics: Low** on the title screen, or add `?quality=low` to the address.
 
+## New in 3.0: The King Under the Root
+
+- **A second main questline**, "The King Under the Root": 15 stages in three acts, two choices that change the later stages, four endings and an epilogue. Start it with Elder Maren after the dragon falls, with Old Hilde at any time, or by finding Saint Edda's Chapel.
+- **Eleven more side quests** with choices and more than one outcome, seven new characters, four new places, and a "Talk a while" branch and passing remarks for everyone in the valley.
+- **Delves**: three instanced dungeons (Hollowmere Depths at the barrow, Stormcrag Deep at the mine, the Hollow Sanctum at Blackroot Circle) on Normal, Heroic and Mythic, with boss mechanics, run timers and best times. **The Proving Ground** at Greywatch Keep is an endless wave arena with a boon to choose between waves.
+- **Deeds** (key O): 81 achievements with titles and rewards, plus a statistics page. **Codex** (key L): a bestiary that fills in as you fight, places, people, and twelve books to find.
+- **Jewelry**: rings and amulets in five rarities with rolled bonuses and eight named legendaries. Old Hilde reworks them for arcane dust.
+- **Graphics**: normal-mapped materials, a new terrain, water, sky and cloud shaders, weather (rain, storms, fog, snow), new trees and grass, rebuilt houses, and three quality levels (Low, Medium, High).
+- **Settings**: difficulty, volume, mouse sensitivity, field of view and graphics quality, from the title screen or the pause menu.
+
 ## Controls
 
 | Key | Action | Key | Action |
@@ -131,3 +141,7 @@ npm run build   # rebuilds the single-file index.html for deployment
 To add a quest, add it to `QUESTS` in `data.js` (a stage can carry `kill: { type | tag | unique, n }` or `have: { item, n }` and will advance on its own) and give its NPC a `questOpt(...)` entry in `sideWork()` in `logic.js`. To add a bounty, add a line to `BOUNTIES`. To add an enemy, add it to `ENEMIES`, give it a look in `buildModel()` in `entities.js` and place it in `SPAWNS`.
 
 After changing anything in `src/`, run `npm run build` and commit the rebuilt `index.html`: that single file is what GitHub Pages serves.
+
+### Feature modules
+
+Everything added in 3.0 lives in its own file and plugs into the core through `src/ext.js` (an event bus, stat providers and UI, dialogue, world and content registries). `src/modules.js` lists the modules; to add one, write the file and import it there. Tests: `scripts/ptest.py` (progression) and `tests/run.py` (story), both run against a local server with Playwright.

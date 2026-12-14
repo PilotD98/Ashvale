@@ -5,6 +5,7 @@ import { G } from './state.js';
 import { on, addStatProvider, refreshStats, registerAction, registerPauseItem } from './ext.js';
 import { showPanel } from './ui.js';
 import { setMasterVolume } from './audio.js';
+import { setQuality, QUALITY_LEVELS } from './quality.js';
 
 const KEY = 'ashvale_settings_v1';
 const DEFAULTS = { diff: 1, vol: 1, sens: 1, fov: 75, dmgNums: true };
@@ -61,7 +62,7 @@ export const rows = [
   () => row('Mouse sensitivity', slider('sens', 0.3, 2.5, 0.05, TEXT.sens)),
   () => row('Field of view', slider('fov', 60, 100, 1, TEXT.fov)),
   () => row('Damage numbers', seg('dmgNums', [[1, 'Shown'], [0, 'Hidden']], S.dmgNums ? 1 : 0)),
-  () => row('Graphics', `<button class="mini ${G.low ? 'on' : ''}" ${G.low ? '' : 'data-act="gfx"'}>Low</button><button class="mini ${G.low ? '' : 'on'}" ${G.low ? 'data-act="gfx"' : ''}>High</button>`, 'Changing this reloads the page. Save first.'),
+  () => row('Graphics', QUALITY_LEVELS.map(q => `<button class="mini ${G.quality === q ? 'on' : ''}" ${G.quality === q ? '' : `data-act="setgfx" data-arg="${q}"`}>${q[0].toUpperCase() + q.slice(1)}</button>`).join(''), 'Changing this reloads the page. Save first.'),
 ];
 export function addSettingsRow(fn, at = rows.length) { rows.splice(at, 0, fn); }
 
@@ -75,6 +76,7 @@ function render() {
   G.ui = from;
 }
 registerAction('settings', () => { from = G.ui === 'title' ? 'title' : 'pause'; render(); });
+registerAction('setgfx', (q) => setQuality(q));
 registerAction('setOpt', (arg) => { const [k, v] = arg.split(':'); set(k, +v); render(); });
 registerPauseItem(() => '<button data-act="settings">Settings</button>');
 
