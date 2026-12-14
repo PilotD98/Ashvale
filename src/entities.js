@@ -198,9 +198,9 @@ function killEnemy(e) {
     e.loot.gold = (e.loot.gold || 0) + 40 + Math.floor(Math.random() * 40);
     e.loot.items = { ...(e.loot.items || {}), [pick(RUNES)]: 1 };
   } else if (!e.def.boss && Math.random() < 0.03) e.loot.items = { ...(e.loot.items || {}), [pick(RUNES)]: 1 };
-  sfx.death();
+  sfx.death(e.pos);
   if (e.type === 'dragon') {
-    sfx.roar();
+    sfx.roar(e.pos);
     for (let i = 0; i < 6; i++) setTimeout(() => burst(e.pos.clone().add(new THREE.Vector3(0, 3, 0)), 0xffb040, 30, 10, 1.5, 0.3, 1), i * 250);
     notify('Dragon soul absorbed!', 'gold');
   }
@@ -318,13 +318,13 @@ export function updateEnemies(dt) {
           if (d > reach * 0.9) moveToward(e, P.pos.x, P.pos.z, spd, dt); else faceTo(e, P.pos.x, P.pos.z, dt);
           // dire wolves spring from a distance instead of trotting into reach
           if (def.lunge && d > 4.5 && d < 10 && e.lungeCd <= 0 && e.atk <= 0 && e.slowT <= 0) {
-            e.lungeCd = 4.5 + Math.random() * 3; e.kb.set(dx / d * 17, 0, dz / d * 17); e.atk = 1; e.atkHit = false; e.cd = def.cd; sfx.swing();
+            e.lungeCd = 4.5 + Math.random() * 3; e.kb.set(dx / d * 17, 0, dz / d * 17); e.atk = 1; e.atkHit = false; e.cd = def.cd; sfx.swing(e.pos);
           }
           if (d <= reach && e.cd <= 0 && e.atk <= 0) {
             e.atk = 1; e.atkHit = false; e.cd = (def.cd + Math.random() * 0.4) * (e.affix === 'frenzied' ? 0.6 : 1);
             // heavy attack: a slow, telegraphed blow that hits much harder. Step out of the ring, dodge, or parry it.
             e.heavy = !e.parts.quad && Math.random() < (def.boss ? 0.4 : e.elite ? 0.3 : 0.16);
-            if (e.heavy) { e.cd += 0.7; ring(e.pos, 0xff3a1a, def.range + 1.8, 0.95); sfx.heavy(); }
+            if (e.heavy) { e.cd += 0.7; ring(e.pos, 0xff3a1a, def.range + 1.8, 0.95); sfx.heavy(e.pos); }
           }
         }
       } else if (e.state === 'return') {
@@ -357,10 +357,10 @@ export function updateEnemies(dt) {
               const aim = P.pos.clone().setY(P.pos.y + 1.2).sub(from).normalize();
               aim.applyAxisAngle(new THREE.Vector3(0, 1, 0), (Math.random() - 0.5) * 0.05);
               spawnProjectile({ kind: def.cast, pos: from, dir: aim, speed: def.cast === 'efire' ? 21 : 24, owner: 'enemy', dmg: def.dmg * e.dmgMul, slow: 2, life: 3, size: def.boss ? 0.5 : 0.34, src: e });
-              def.cast === 'efire' ? sfx.fire() : sfx.frost();
+              def.cast === 'efire' ? sfx.fire(e.pos) : sfx.frost(e.pos);
             } else {
               spawnProjectile({ kind: 'arrow', pos: from, dir, speed, grav, owner: 'enemy', dmg: def.dmg * e.dmgMul, life: 2.5, src: e });
-              sfx.arrow();
+              sfx.arrow(e.pos);
             }
           }
         } else if (e.heavy) {
@@ -416,14 +416,14 @@ function dragonBreath(e, count, spread) {
     dir.x += (Math.random() - 0.5) * spread; dir.y += (Math.random() - 0.5) * spread * 0.5; dir.z += (Math.random() - 0.5) * spread;
     spawnProjectile({ kind: 'frost', pos: from.clone(), dir, speed: 30 + Math.random() * 6, owner: 'enemy', dmg: 8, slow: 2, life: 3, size: 0.45, src: e });
   }
-  sfx.frost(); e.jawT = 0.8;
+  sfx.frost(e.pos); e.jawT = 0.8;
 }
 
 function updateDragon(e, dt) {
   const P = G.player, c = e.center;
   const dx = P.pos.x - e.pos.x, dz = P.pos.z - e.pos.z, d = Math.hypot(dx, dz);
   const pNear = Math.hypot(P.pos.x - c.x, P.pos.z - c.z) < 140 && !P.dead;
-  if (pNear && !e.announced) { e.announced = true; sfx.roar(); notify('A dragon circles Frostspire...', 'gold'); }
+  if (pNear && !e.announced) { e.announced = true; sfx.roar(e.pos); notify('A dragon circles Frostspire...', 'gold'); }
   e.breathT -= dt; e.phaseT -= dt; e.cd -= dt; e.jawT = Math.max(0, (e.jawT || 0) - dt);
   const t = performance.now() * 0.001;
   const p = e.parts;
@@ -446,7 +446,7 @@ function updateDragon(e, dt) {
     e.pos.addScaledVector(tv.normalize(), Math.min(dist, 22 * dt));
     faceTo(e, P.pos.x, P.pos.z, dt, 4);
     p.wings[0].rotation.z = Math.sin(t * 6) * 0.5; p.wings[1].rotation.z = -Math.sin(t * 6) * 0.5;
-    if (dist < 1.5) { e.dphase = 'ground'; e.phaseT = 14; sfx.roar(); burst(e.pos.clone(), 0xeeeeff, 30, 8, 0.8, 0.3); }
+    if (dist < 1.5) { e.dphase = 'ground'; e.phaseT = 14; sfx.roar(e.pos); burst(e.pos.clone(), 0xeeeeff, 30, 8, 0.8, 0.3); }
   } else if (e.dphase === 'ground') {
     faceTo(e, P.pos.x, P.pos.z, dt, 3);
     if (d > 7.5 && e.atk <= 0) {

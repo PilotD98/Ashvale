@@ -623,7 +623,7 @@ export function updatePlayer(dt) {
     if (P.pos.y <= floor) { if (!P.onGround && P.vy < -16) damagePlayer((-P.vy - 16) * 4, null, 'fall'); P.pos.y = floor; P.vy = 0; P.onGround = true; }
     else if (P.onGround && P.vy <= 0 && P.pos.y - floor < 0.9) { P.pos.y = floor; P.vy = 0; }
     else P.onGround = false;
-    if (moving && P.onGround) { P.stepT -= dt * (sprinting ? 1.6 : P.crouch ? 0.6 : 1); if (P.stepT <= 0) { if (!P.crouch) sfx.step(); P.stepT = 0.42; } }
+    if (moving && P.onGround) { P.stepT -= dt * (sprinting ? 1.6 : P.crouch ? 0.6 : 1); if (P.stepT <= 0) { sfx.step(); P.stepT = 0.42; } }
     // regen
     const vigor = hasRune('runeVigor');
     if (P.spUseT > 1) P.sp = Math.min(maxSp(), P.sp + 16 * (type === 'light' && hasPerk('windWalker') ? 1.5 : 1) * (vigor ? 1.3 : 1) * dt);

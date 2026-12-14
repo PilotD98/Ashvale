@@ -9,4 +9,7 @@ import './gear.js';
 import './codex.js';
 import './achievements.js';
 import './settings.js';
+import './music.js';      // the adaptive score
+import './ambience.js';   // wind, weather, water, fire, creatures of the hour
+import './foley.js';      // footsteps by surface, enemy voices, small effects, volume settings
 import './story.js';

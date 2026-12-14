@@ -25,11 +25,22 @@ function read() {
 const S = read();
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage unavailable */ } };
 
+// Slider settings owned by other modules (the music, ambience and effects volumes): stored with the rest.
+// addSetting(key, { def, min, max, text: (v) => string, apply: (v) => void }), then addSettingsRow(() => sliderRow(label, key, step)).
+const EXTRA = {};
+export function addSetting(key, o) {
+  EXTRA[key] = o; const v = +S[key];
+  S[key] = clamp(Number.isFinite(v) ? v : o.def, o.min, o.max); TEXT[key] = o.text || TEXT.vol;
+  if (o.apply) o.apply(S[key]);
+}
+export const sliderRow = (label, key, step = 0.05, note = '') => row(label, slider(key, EXTRA[key].min, EXTRA[key].max, step, TEXT[key]), note);
+
 let diffStats = DIFFS[S.diff];
 addStatProvider(() => diffStats);
 function apply() {
   setMasterVolume(S.vol); G.sens = S.sens; G.noDmgNums = !S.dmgNums;
   if (G.camera && G.camera.fov !== S.fov) { G.camera.fov = S.fov; G.camera.updateProjectionMatrix(); }
+  for (const k in EXTRA) if (EXTRA[k].apply) EXTRA[k].apply(S[k]);
 }
 apply();
 let camDone = false;
@@ -45,6 +56,7 @@ function setDifficulty(i) {
 export function set(key, value) {
   if (key === 'diff') setDifficulty(clamp(Math.round(+value), 0, DIFFS.length - 1));
   else if (key === 'dmgNums') S.dmgNums = !!value;
+  else if (EXTRA[key]) S[key] = clamp(+value, EXTRA[key].min, EXTRA[key].max);
   else if (key in DEFAULTS) S[key] = clamp(+value, { vol: 0, sens: 0.3, fov: 60 }[key], { vol: 1.5, sens: 2.5, fov: 100 }[key]);
   store(); apply();
 }
@@ -80,5 +92,5 @@ registerAction('setgfx', (q) => setQuality(q));
 registerAction('setOpt', (arg) => { const [k, v] = arg.split(':'); set(k, +v); render(); });
 registerPauseItem(() => '<button data-act="settings">Settings</button>');
 
-export const settings = { get state() { return S; }, set, DIFFS, rows, addSettingsRow };
+export const settings = { get state() { return S; }, set, DIFFS, rows, addSettingsRow, addSetting, sliderRow };
 (G.prog || (G.prog = {})).settings = settings;
