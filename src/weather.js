@@ -43,7 +43,7 @@ export function setWeather(k, instant = false) {
   if (changed) emit('weather', k);
   return true;
 }
-export const weatherState = () => ({ kind, timer, wet, flash, cold: coldNow, mire: mireNow, rain: cur.rain * (1 - coldNow), snow: snowAmount(), ...cur });
+export const weatherState = () => ({ ...cur, kind, timer, wet, flash, cold: coldNow, mire: mireNow, rain: cur.rain * (1 - coldNow), snow: snowAmount() });
 const snowAmount = () => coldNow * Math.max(cur.rain, 0.22);
 function pickNext() {
   const t = NEXT[kind], morning = G.time > 4 && G.time < 9;

@@ -261,7 +261,7 @@ function buildTerrain(scene) {
         vec3 rb = pow(abs(gN), vec3(4.0)); rb /= (rb.x + rb.y + rb.z);
         vec2 rX = vWPos.zy * 0.11, rY = vWPos.xz * 0.11, rZ = vWPos.xy * 0.11;
         vec4 cr = texture2D(tRock, rX) * rb.x + texture2D(tRock, rY) * rb.y + texture2D(tRock, rZ) * rb.z;
-        cr.rgb = mix(cr.rgb, texture2D(tRock, (vWPos.xz + vWPos.y * 0.6) * 0.0143 + 0.41, 2.0).rgb * 1.05, farMix);
+        cr.rgb = mix(cr.rgb, texture2D(tRock, (vWPos.xz + vWPos.y * 0.6) * 0.0143 + 0.41, 2.0).rgb * 1.05, smoothstep(25.0, 150.0, tDist) * 0.6);
         // cliffs: broad stains from the slow noise and tilted strata bands, so a mountainside is not one flat grey
         float strata = smoothstep(0.35, 0.65, texture2D(gDetail, vec2(vWPos.x * 0.003 + macro * 0.15, vWPos.y * 0.031 + macro2 * 0.12)).a);
         cr.rgb *= mix(0.68, 1.28, macro) * mix(0.9, 1.07, strata);
