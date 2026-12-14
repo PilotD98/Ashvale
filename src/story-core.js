@@ -209,4 +209,5 @@ style.textContent = '.notif.bark { border-left-color: #8a7a5a; color: #cfc4a8; f
 document.head.appendChild(style);
 
 // test and console handle
+window.__storyProps = PROPS;
 window.__story = { ground, roadDist, SF, sync: syncWorld, checkObjectives, its, groups, storyNPCs, emit };
