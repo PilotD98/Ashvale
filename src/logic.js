@@ -594,7 +594,7 @@ export function entryBase(entry) { return entry.kind === 'item' ? (ITEMS[entry.i
 export function buy(entry) {
   if (!entry) return;
   const price = buyPrice(entryBase(entry));
-  if (G.gold < price) { notify('Not enough gold', 'warn'); return; }
+  if (G.gold < price) { sfx.uiDeny(); notify('Not enough gold', 'warn'); return; }
   if (entry.kind === 'weapon' && G.owned.weapons.includes(entry.id)) return;
   if (entry.kind === 'armor' && G.owned.armors.includes(entry.id)) return;
   G.gold -= price; sfx.gold(); useSkill('speech', price / 8 + 1);
