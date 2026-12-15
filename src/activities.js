@@ -15,7 +15,7 @@ import { BENCHES } from './townlife.js';
 
 // ---------------------------------------------------------------- items
 Object.assign(ITEMS, {
-  fishingRod: { name: 'Fishing Rod', price: 35, sell: 10, kind: 'misc', desc: 'Ash pole, gut line, bone hook. Press [F] at the water\'s edge.' },
+  fishingRod: { name: 'Fishing Rod', price: 35, sell: 10, kind: 'misc', desc: 'Ash pole, gut line, bone hook. Press [G] at the water\'s edge.' },
   bedroll:    { name: 'Bedroll', price: 80, sell: 20, kind: 'misc', desc: 'Sleep by any campfire, or lay it out from here when no enemies are near.' },
   perch:      { name: 'Perch', sell: 5, kind: 'misc', desc: 'A striped lake fish. Good grilled.' },
   trout:      { name: 'Brook Trout', sell: 9, kind: 'misc', desc: 'Speckled and quick. Best smoked.' },
@@ -184,7 +184,7 @@ export function fishKey() {
   }
   notify('Face the water from its edge to cast.');
 }
-onKey('KeyF', fishKey);
+onKey('KeyG', fishKey, 'fish', 'Fish at the water\'s edge (needs a rod)');
 on('hurt', () => { if (F.state) endFishing('You drop the line.'); });
 on('tick', (dt) => {
   if (!F.state) return;
@@ -211,7 +211,7 @@ registerHud(() => {
   }
   const show = !!F.state; if ((fhud.style.display !== 'none') !== show) fhud.style.display = show ? '' : 'none';
   if (!show) return;
-  const bar = fhud.lastChild, txt = F.state === 'wait' ? 'Waiting for a bite…  (F to reel in)' : F.state === 'bite' ? 'A bite!  Press F' : `Reel: press F in the green  (${F.hits}/${HARD[F.fish][1]})`;
+  const bar = fhud.lastChild, txt = F.state === 'wait' ? 'Waiting for a bite…  (G to reel in)' : F.state === 'bite' ? 'A bite!  Press G' : `Reel: press G in the green  (${F.hits}/${HARD[F.fish][1]})`;
   if (fhud.firstChild.textContent !== txt) fhud.firstChild.textContent = txt;
   bar.style.visibility = F.state === 'reel' ? 'visible' : 'hidden';
   if (F.state === 'reel') { bar.firstChild.style.left = F.band * 100 + '%'; bar.firstChild.style.width = HARD[F.fish][0] * 100 + '%'; bar.lastChild.style.left = F.m * 100 + '%'; }

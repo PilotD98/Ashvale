@@ -2,6 +2,7 @@
 // lasting interactables, timed buffs, passing time, a screen fade, extra keys, biome lookups and
 // a small grid pathfinder for people walking through the villages.
 import * as THREE from 'three';
+import { registerKey, bindAction } from './keys.js';
 import { G } from './state.js';
 import { LOCATIONS } from './data.js';
 import { ground, pointBlocked } from './world.js';
@@ -87,13 +88,11 @@ registerHud(() => {
 });
 
 // ---------------------------------------------------------------- extra keys
-const keyFns = {};
-export function onKey(code, fn) { keyFns[code] = fn; }
-addEventListener('keydown', (e) => {
-  const fn = keyFns[e.code];
-  if (!fn || G.ui || !G.running || !G.player || G.player.dead || e.repeat) return;
-  fn();
-});
+// Extra keys go through the shared key table (keys.js) so they can be rebound and show on the Controls screen.
+export function onKey(code, fn, id, label) {
+  registerKey({ id, group: 'World', label, def: [code] });
+  bindAction(id, () => { if (G.ui || !G.running || !G.player || G.player.dead) return; fn(); });
+}
 
 // ---------------------------------------------------------------- where am I
 export const forestAt = (x, z) => fbm(x * 0.012 + 3, z * 0.012 + 7, 3);   // the terrain's own forest mask: above 0.5 is woodland

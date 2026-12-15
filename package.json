@@ -1,6 +1,6 @@
 {
   "name": "ashvale-rpg",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Ashvale: The Dragon of Frostspire, a first-person fantasy RPG that runs in the browser",
   "private": true,
   "type": "module",

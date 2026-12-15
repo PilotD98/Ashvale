@@ -97,15 +97,15 @@ async () => {
   LG.setShop('ysolde'); truthy('Ysolde sells rods and bedrolls', ['fishingRod', 'bedroll'].every(id => LG.shopStock().some(e => e.id === id)));
   let shore = null; for (let a = 0; a < 6.28 && !shore; a += 0.05) for (let r = 10; r < 50 && !shore; r += 0.5) { const x = -110 + Math.cos(a) * r, z = 70 + Math.sin(a) * r; if (ST.ground(x, z) > 0.5 && ST.ground(x, z) < 1.0 && ST.ground(x - Math.cos(a) * 5, z - Math.sin(a) * 5) < -0.5) shore = [x, z]; }
   tp(shore[0], shore[1]); face(-110, 70); clearNear(60); step(2);
-  key('KeyF'); eq('no rod, no cast', L.act.F.state, null);
-  G.inv.fishingRod = 1; P().yaw += Math.PI; key('KeyF'); eq('back to the water, no cast', L.act.F.state, null); face(-110, 70);
+  key('KeyG'); eq('no rod, no cast', L.act.F.state, null);
+  G.inv.fishingRod = 1; P().yaw += Math.PI; key('KeyG'); eq('back to the water, no cast', L.act.F.state, null); face(-110, 70);
   const fishOnce = (good) => {
-    key('KeyF'); if (L.act.F.state !== 'wait') return 'nocast';
+    key('KeyG'); if (L.act.F.state !== 'wait') return 'nocast';
     let k = 0; while (L.act.F.state === 'wait' && k++ < 400) step(1, 0.05);
     if (L.act.F.state !== 'bite') return 'nobite';
-    key('KeyF'); if (L.act.F.state !== 'reel') return 'noreel';
+    key('KeyG'); if (L.act.F.state !== 'reel') return 'noreel';
     const kind = L.act.F.fish; k = 0;
-    while (L.act.F.state === 'reel' && k++ < 600) { step(1, 0.02); const F = L.act.F; if (F.state !== 'reel') break; const w = { perch: 0.3, trout: 0.26, mudeel: 0.28, pike: 0.2, silverfin: 0.15 }[F.fish]; if (good ? (F.m > F.band + 0.03 && F.m < F.band + w - 0.03) : true) key('KeyF'); }
+    while (L.act.F.state === 'reel' && k++ < 600) { step(1, 0.02); const F = L.act.F; if (F.state !== 'reel') break; const w = { perch: 0.3, trout: 0.26, mudeel: 0.28, pike: 0.2, silverfin: 0.15 }[F.fish]; if (good ? (F.m > F.band + 0.03 && F.m < F.band + w - 0.03) : true) key('KeyG'); }
     return kind;
   };
   const inv0 = JSON.stringify(G.inv); const lost = fishOnce(false);
@@ -113,7 +113,7 @@ async () => {
   const caught = []; for (let i = 0; i < 4; i++) caught.push(fishOnce(true));
   out.caught = caught; out.fishInv = ['perch', 'pike', 'trout', 'silverfin', 'mudeel'].map(f => `${f}:${G.inv[f] || 0}`).join(' ');
   truthy('well-timed pulls land fish from the lake table', caught.every(f => ['perch', 'pike', 'trout', 'silverfin'].includes(f)) && ['perch', 'pike', 'trout', 'silverfin'].reduce((s, f) => s + (G.inv[f] || 0), 0) === 4);
-  key('KeyF'); const fp = P().pos.clone(); tp(fp.x + 3, fp.z); step(3, 0.05); eq('walking off drops the line', L.act.F.state, null);
+  key('KeyG'); const fp = P().pos.clone(); tp(fp.x + 3, fp.z); step(3, 0.05); eq('walking off drops the line', L.act.F.state, null);
   // a rented bed
   G.time = 22; L.town.snapAll(); G.gold = 100; talk('gunnar'); pick(/Rent a room/);
   eq('a night at the Stag', [G.gold, G.time, !!L.buffs.rest, +EXT.stat('xpMul').toFixed(2) >= 1.1 || (EXT.refreshStats(), +EXT.stat('xpMul').toFixed(2))], [90, 7, true, true]); closeAll();

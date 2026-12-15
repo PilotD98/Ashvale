@@ -119,8 +119,8 @@ on('tick', (dt) => {
 on('rideBlocked', () => { if (hintT <= 0) { hintT = 3; notify('You cannot fight from the saddle. Dismount with X.', 'warn'); } });
 on('instanceEnter', () => { if (H.state === 'ridden') { H.state = 'idle'; delete G.player.ride; H.anim.move = 0; H.mesh.position.copy(H.pos); } });
 on('death', () => { if (H.state === 'ridden') dismount(true); });
-onKey('KeyH', whistle);
-onKey('KeyX', () => { if (dismount()) sfx.step(); });
+onKey('KeyH', whistle, 'whistle', 'Whistle for your horse');
+onKey('KeyX', () => { if (dismount()) sfx.step(); }, 'dismount', 'Dismount');
 
 // ---------------------------------------------------------------- HUD
 let hud = null, hudTxt = '';

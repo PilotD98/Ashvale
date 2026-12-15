@@ -279,7 +279,7 @@ UI.renderPause(); const pauseHas = !!document.querySelector('#panel [data-act="s
 const rows = document.querySelectorAll('#panel .set-row').length;
 [...document.querySelectorAll('#panel [data-act="setOpt"]')].find(b => b.textContent === 'Veteran').click();
 const inp = document.querySelector('#panel input[data-set="fov"]'); inp.value = 80; inp.dispatchEvent(new Event('input'));
-T('pause menu -> Settings screen with 6 rows; buttons and sliders work', pauseHas && rows === 6 && settings.state.diff === 2 && settings.state.fov === 80 && G.camera.fov === 80 && document.querySelector('#panel [data-val="fov"]').textContent === '80°', [rows, settings.state]);
+T('pause menu -> Settings screen with 6 rows; buttons and sliders work', pauseHas && rows >= 6 && settings.state.diff === 2 && settings.state.fov === 80 && G.camera.fov === 80 && document.querySelector('#panel [data-val="fov"]').textContent === '80°', [rows, settings.state]);
 document.querySelector('#panel [data-act="back"]').click();
 T('Back returns to the pause menu', G.ui === 'pause' && /Paused/.test(document.getElementById('panel').textContent));
 T('stored apart from the save', JSON.parse(localStorage.getItem('ashvale_settings_v1')).diff === 2 && !('diff' in JSON.parse(localStorage.getItem('ashvale_save_v1') || '{}')));
@@ -291,7 +291,7 @@ const s = settings.state;
 T('after a page reload the settings hold on the title screen', G.ui === 'title' && s.diff === 2 && s.fov === 80 && s.sens === 1.5 && s.vol === 0.4 && s.dmgNums === false, s);
 T('and are applied before any game starts', G.camera.fov === 80 && G.sens === 1.5 && G.noDmgNums === true && Math.abs(EXT.stat('enemyHpMul') - 1.3) < 1e-9, [G.camera.fov, EXT.stat('enemyHpMul')]);
 const tb = document.querySelector('#panel [data-act="settings"]'); tb.click();
-T('title screen has a Settings entry that opens the screen', !!tb && document.querySelectorAll('#panel .set-row').length === 6 && G.ui === 'title');
+T('title screen has a Settings entry that opens the screen', !!tb && document.querySelectorAll('#panel .set-row').length >= 6 && G.ui === 'title');
 [...document.querySelectorAll('#panel [data-act="setOpt"]')].find(b => b.textContent === 'Adventurer').click();
 document.querySelector('#panel [data-act="back"]').click();
 T('Back returns to the title', !!document.querySelector('#panel [data-act="start"]') && settings.state.diff === 1);

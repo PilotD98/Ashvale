@@ -11,6 +11,15 @@ Saves are stored in each player's browser for your Pages address. The game needs
 
 Slow computer? Switch **Graphics: Low** on the title screen, or add `?quality=low` to the address.
 
+## New in 3.1: The Living Valley
+
+- **Sound**: a generative score that changes with place, time of day, combat, each delve and the arena; ambience for wind, rain, thunder, water, fire and night creatures; reworked effects and footsteps by surface. Music, ambience and effects each have a volume slider. Everything is synthesised in the browser.
+- **Wildlife and town life**: deer, elk, rabbits, foxes, birds, fish, bats and fireflies; villagers who keep daily routines, shut up shop at night and patrol the road.
+- **Companion and horse**: hire Runa Crowfoot outside the Sleeping Stag in Ashvale (150 gold); buy a mare from Asta at the Ashvale stable (350 gold). E mounts, X dismounts, H whistles for her.
+- **Things to do**: fishing (G at the water's edge with a rod), cooking and resting at campfires, bedrolls, benches.
+- **Interface**: minimap, a full map with zoom, pins and fog of war, rebindable keys, gamepad support, one-time hints, a quest tracker that follows the quests you pin, enemy and boss health bars, three save slots, photo mode (F9), lock-on (F), and interface size, colour-blind and reduced-motion options.
+- Enemies now steer around walls and through doorways.
+
 ## New in 3.0: The King Under the Root
 
 - **A second main questline**, "The King Under the Root": 15 stages in three acts, two choices that change the later stages, four endings and an epilogue. Start it with Elder Maren after the dragon falls, with Old Hilde at any time, or by finding Saint Edda's Chapel.

@@ -1,7 +1,7 @@
 # qol test runner: args are JS expressions / files, or commands RELOAD, KEY:<key>, SHOT:<path>, CLICK:<selector>, RCLICK:<sel>, WHEEL:<dy>
 import asyncio, sys, json, os, time
 from playwright.async_api import async_playwright
-URL='http://localhost:8813/index.html?quality=low'
+URL='http://localhost:8790/index.html?quality=low'
 START="(()=>{ const G=__G; document.getElementById('hud').classList.remove('hidden'); G.running=true; __mods.LG.newGame(); G.ui=null; G.locked=true; const p=document.getElementById('panel'); p.classList.add('hidden'); p.innerHTML=''; window.back=()=>{ __mods.UI.closeUI(); G.ui=null; G.locked=true; p.classList.add('hidden'); }; })()"
 START2="(()=>{ const G=__G; G.ui=null; G.locked=true; const p=document.getElementById('panel'); p.classList.add('hidden'); window.back=()=>{ __mods.UI.closeUI(); G.ui=null; G.locked=true; p.classList.add('hidden'); }; })()"
 async def boot(pg):

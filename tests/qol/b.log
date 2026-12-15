@@ -1,0 +1,29 @@
+title 25
+started 33
+[null, true, true, false]
+[null, "1 quest followed \u00b7 N unfolds"]
+1
+"H"
+1
+null
+["journal", "Quests H"]
+1
+1
+{"ui0": "pause", "keys": "{\"whistle\":[null],\"quests\":[null],\"map\":[\"KeyH\"]}", "notifs": "That key was taken from: Whistle for your horseThat key was taken from: Quests (pin the ones to follow)"}
+["quests:0=\u2014", "quests:1=\u2014", "map:0=H", "map:1=\u2014"]
+"the old. Without a key: Quests (pin the ones to follow), Whistle for your horse."
+"move"
+["move"]
+title 21
+started 31
+reloaded
+["look", ["move"], "{\"whistle\":[null],\"quests\":[\"KeyY\"],\"map\":[\"KeyH\"]}", "{\"minimap\":true,\"mmSize\":1,\"trackerFold\":false,\"mapRotate\":true,\"bars\":true,\"lootFeed\":true,\"hints\":true,\"captions\":false,\"shake\":1,\"hitStop\":true,\"assist\":false,\"dmgDir\":true,\"colourBlind\":false,\"uiScale\":1,\"reduceMotion\":false,\"adaptive\":true,\"padSens\":1,\"padDead\":0.2,\"padInvert\":false}"]
+["journal", "Quests Y"]
+1
+["journal", "Map H"]
+1
+null
+["journal", "Deeds O"]
+1
+"W / \u2191Move forwardLeft stick | S / \u2193Move back | A / \u2190Step left | D / \u2192Step right | ShiftSprintL3 | SpaceJump\u24b6 | C / CtrlSneakR3 | MouseLookRight stick | Left ClickAttack (hold: power attack)RT | Right ClickBlock (tap just before a blow: parry)LT | V / AltSidestep\u24b7 | FLock on to a foeRB | 1 \u2013 8Hotbar spells and powersLB + \u24b6\u2013\u24ce | ZShout\u24ce | QDrink a health potion\u24cd | RDrink a magicka potionD\u2193 | ETalk, loot, use\u24b6 | F5Quick save | F9Photo mode | EscPause / close a screenStart | NFold or unfold the quest tracker | BackspaceDismiss a hint | unboundWhistle for your horse | XDismount | GFish at the water's edge (needs a rod) | I / TabInventoryD\u2192 | YQuests (pin the ones to follow)D\u2190 | KSkills and perk trees | PMagic and hotbar | HMap (click a known place to travel)Back | LCodex | ODeeds"
+errors: []
