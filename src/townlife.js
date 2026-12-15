@@ -45,9 +45,12 @@ addDialogueMod((n, d) => {
   for (const o of d.options) if (TRADE.test(o.label)) o.fn = () => ({ speaker: n.name, text: line, options: [{ label: 'Farewell.', fn: () => null }] });
 });
 
+// rain and storms send people indoors: the evening gathering is skipped and the unnamed folk go home
+const wet = () => G.weather === 'rain' || G.weather === 'storm';
 export function slotOf(id) {
   const s = SCHED[id], t = ((G.time - (s.st || 0)) % 24 + 24) % 24;
-  return t >= 6 && t < 18 ? 'work' : t >= 18 && t < 21.5 ? 'eve' : 'home';
+  const slot = t >= 6 && t < 18 ? 'work' : t >= 18 && t < 21.5 ? 'eve' : 'home';
+  return slot === 'eve' && wet() && s.home ? 'home' : slot;   // nobody sits in the inn yard in the rain
 }
 function spotOf(n, slot) { const s = SCHED[n.id]; const p = s[slot]; return p ? p : n.life.work; }
 const WALK = 1.45;
@@ -172,7 +175,7 @@ const hourOf = (p) => ((G.time - (p.st || 0)) % 24 + 24) % 24;
 // villagers with a round: { day: [[x, z], ...], eve: [x, z], door: [x, z] }
 function villagerThink(p) {
   const t = hourOf(p), R = p.round;
-  const want = t >= 6.3 && t < 17.6 ? 'day' : t >= 17.6 && t < 21 ? 'eve' : 'in';
+  const want = wet() ? 'in' : t >= 6.3 && t < 17.6 ? 'day' : t >= 17.6 && t < 21 ? 'eve' : 'in';
   if (want === 'in') {
     if (p.hidden) { p.t = 3; return; }
     p.mode = 'in'; go(p, R.door[0], R.door[1], (q) => { q.hidden = true; }); return;
@@ -189,7 +192,7 @@ function villagerThink(p) {
 const PLAY = { x0: 5, x1: 14, z0: 7, z1: 15 };
 function childThink(p) {
   const t = hourOf(p);
-  if (t < 8 || t >= 18.4) {
+  if (t < 8 || t >= 18.4 || wet()) {
     if (p.hidden) { p.t = 3; return; }
     p.mode = 'in'; p.speed = 2.2; go(p, p.door[0], p.door[1], (q) => { q.hidden = true; }); return;
   }

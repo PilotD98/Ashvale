@@ -5,7 +5,7 @@ async () => {
   const npc = (id) => G.npcs.find(n => n.id === id);
   const spot = (n, slot) => T.SCHED[n.id][slot] || n.life.work;
   for (const base of [[30, 30], [318, 66]]) {
-    fresh(); G.time = 5.6; T.snapAll(); tp(base[0], base[1]);
+    fresh(); __mods.weather.setWeather('clear', true); G.time = 5.6; T.snapAll(); tp(base[0], base[1]);
     const tag = base[0] > 100 ? 'B' : 'A';
     const stall = {}, last = {}, moved = {}, seen = {};
     for (const id of ids) { stall[id] = 0; moved[id] = 0; seen[id] = {}; const n = npc(id); last[id] = [n.pos.x, n.pos.z]; }

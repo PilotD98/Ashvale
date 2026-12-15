@@ -16,7 +16,7 @@ import { horseModel } from './lifeModels.js';
 
 export const HORSE_PRICE = 350;
 const STABLE = { x: -37, z: 11 }, PADDOCK = { x: -37, z: 17.5 }, OUT = { x: -30.5, z: 12.5 };
-const WALK = 8.6, GALLOP = 15.5, EYE = 0.72;
+const WALK = 9.4, GALLOP = 15.5, EYE = 0.72;
 const NAMES = ['Sleipa', 'Ember', 'Thistle'];
 const H = { owned: false, name: 'the mare', state: 'sale', pos: new THREE.Vector3(), yaw: 0, stam: 100, winded: false, mesh: null, parts: null, t: 0, comeT: 0, stuckT: 0, lastD: 0,
   anim: { t: 0, t0: 1, phase: 0, move: 0, graze: true, alert: false, hitT: 0, stun: false, deadT: -1 } };

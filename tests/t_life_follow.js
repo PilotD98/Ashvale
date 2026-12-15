@@ -6,7 +6,7 @@ async () => {
   const key = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), toP = (o) => dist(o.pos || o, P().pos);
   const clearNear = (r) => { killAll(e => !e.def.wild && toP(e) < r); for (const e of [...G.enemies]) if (e.dead && toP(e) < r) { G.scene.remove(e.mesh); G.enemies.splice(G.enemies.indexOf(e), 1); } calm(); };
-  const SAVE = Object.keys(localStorage).find(k => /save/i.test(k)) || 'ashvale_save';
+  const SAVE = Object.keys(localStorage).find(k => /save/i.test(k)) || 'ashvale_save_v1';
   // =============================================================== companion
   fresh(); G.gold = 50;
   let o = talk('runa'); truthy('runa has a recruitment line', o.some(t => /sword at my back/.test(t)));

@@ -388,7 +388,7 @@ function pickAnchors() {
   if (!meadow.on && day && findSpot(tmpSpot, 8, 28, 1.2, 26, 4) && biomeAt(tmpSpot.x, tmpSpot.z) === 'meadow') { meadow.on = true; meadow.x = tmpSpot.x; meadow.z = tmpSpot.z; }
   const night = (t > 20.2 || t < 4.6) && !wet;
   if (glow.on && (!night || Math.hypot(glow.x - P.pos.x, glow.z - P.pos.z) > 60)) glow.on = false;
-  if (!glow.on && night && findSpot(glow, 6, 40, 0.05, 1.4, 10)) glow.on = true;
+  if (!glow.on && night && findSpot(glow, 6, 40, 0.05, 1.4, 30)) glow.on = true;
   if (!bats && t >= 18 && t <= 22) for (const c of CAVES) if (Math.hypot(c.x - P.pos.x, c.z - P.pos.z) < 80) { bats = c; break; }
 }
 function hideSwarms() {

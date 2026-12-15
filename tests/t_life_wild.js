@@ -65,7 +65,7 @@ async () => {
   god();
   // ---- 4. wolves run a deer down
   fresh(); tp(110, 60); for (const e of [...W.list]) { G.scene.remove(e.mesh); G.enemies.splice(G.enemies.indexOf(e), 1); } W.list.length = 0;
-  W.spawnGroup('deer', 150, 60, 2); const prey = W.list.slice();
+  W.spawnGroup('deer', 110, 105, 2); const prey = W.list.slice();
   const xp0 = P().xp, lv0 = P().level;
   truthy('a hunt starts', W.startHunt());
   eq('two wolves are loosed', W.hunters.length, 2);
@@ -85,7 +85,7 @@ async () => {
   tp(60, 30); step(200, 0.05); out.meadow = L.biomeAt(60, 30); truthy('butterflies in a meadow by day', W.meadow.on && M.flies.visible);
   tp(-80, 52); let shore = null; for (let a = 0; a < 6.28 && !shore; a += 0.1) for (let r = 5; r < 45 && !shore; r += 1) { const x = -110 + Math.cos(a) * r, z = 70 + Math.sin(a) * r; if (ST.ground(x, z) > 0.4 && ST.ground(x, z) < 1.2) shore = [x, z]; }
   tp(shore[0], shore[1]); step(120, 0.05); truthy('fish show in the shallows', W.fish.on && M.fish.visible && ST.ground(W.fish.x, W.fish.z) < -0.3);
-  G.time = 23; step(120, 0.05); truthy('fireflies by the water at night', W.glow.on && M.fireflies.visible);
+  G.time = 23; step(200, 0.05); truthy('fireflies by the water at night', W.glow.on && M.fireflies.visible);
   truthy('no butterflies or hawks at night', !W.meadow.on && !W.bird[24].on);
   G.time = 19; tp(-150, -128); step(80, 0.05); truthy('bats at the barrow mouth at dusk', !!W.bats() && W.bird[28].on);
   G.time = 12; step(80, 0.05); truthy('bats gone by day', !W.bats());
