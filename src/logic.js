@@ -10,17 +10,19 @@ import { emit, stat, sideWorkers } from './ext.js';
 import { ground } from './world.js';
 import { burst } from './fx.js';
 
-const SAVE_KEY = 'ashvale_save_v1';
+let SAVE_KEY = 'ashvale_save_v1';   // the active save slot's storage key (saves.js switches it; slot 1 is this original key)
+export const saveKey = () => SAVE_KEY;
+export function setSaveKey(k) { SAVE_KEY = k; }
 
 // ---------------------------------------------------------------- items & progression
 export function addItem(id, n = 1, silent = false) {
   G.inv[id] = (G.inv[id] || 0) + n;
-  if (!silent) { notify(`+ ${ITEMS[id].name}${n > 1 ? ' ×' + n : ''}`); sfx.pickup(); }
+  if (!silent) { if (!G.lootFeed) notify(`+ ${ITEMS[id].name}${n > 1 ? ' ×' + n : ''}`); sfx.pickup(); }   // with the loot feed on (hudx.js) the pickup is listed there
   checkQuestItems();
-  emit('item', id, n);
+  emit('item', id, n, silent);
 }
 export function removeItem(id, n = 1) { G.inv[id] = Math.max(0, (G.inv[id] || 0) - n); if (!G.inv[id]) delete G.inv[id]; }
-export function addGold(n, silent = false) { if (n > 0) n = Math.round(n * stat('goldMul')); G.gold += n; if (!silent && n) { notify(`+ ${n} gold`, 'gold'); sfx.gold(); } emit('gold', n); }
+export function addGold(n, silent = false) { if (n > 0) n = Math.round(n * stat('goldMul')); G.gold += n; if (!silent && n) { if (!G.lootFeed || n < 0) notify(`+ ${n} gold`, 'gold'); sfx.gold(); } emit('gold', n, silent); }
 
 export function addXP(n) {
   const P = G.player; n = Math.round(n * stat('xpMul')); P.xp += n; emit('xp', n);
@@ -626,8 +628,14 @@ export function save(silent = false) {
     player: { ...P, pos: [P.pos.x, P.pos.y, P.pos.z], vel: undefined },
   };
   emit('save', data);   // modules add their own fields (and may rewrite data.player.pos while inside an instance)
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); if (!silent) notify('Game saved'); }
-  catch (e) { notify('Could not save (browser storage unavailable)', 'warn'); }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); if (!silent) notify('Game saved'); emit('saved', silent); return true; }
+  catch (e) {
+    // a full store is the usual cause: say so, and keep playing (the previous save in this slot is untouched)
+    const full = e && (e.name === 'QuotaExceededError' || e.code === 22 || /quota/i.test(e.message || ''));
+    notify(full ? 'Could not save: the browser has no room left. Delete a save slot you do not need.' : 'Could not save (browser storage unavailable)', 'warn');
+    emit('saveFailed', full);
+    return false;
+  }
 }
 let autosaveT = 0;
 export function autosave() { save(true); autosaveT = 0; }

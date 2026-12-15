@@ -4,14 +4,15 @@ import { ITEMS, WEAPONS, ARMORS, ABILITIES, PERKS, SKILLS, STONES, QUESTS, LOCAT
 import { questText, questTargets, shopStock, shopTitle, setShop, fastTravel, buy, sell, buyPerk, raiseAttr, save, load, hasSave, newGame, giveWeapon, giveArmor, buyPrice, sellPrice, entryBase } from './logic.js';
 import { drinkPotion, armorRating, abilityCost, maxSp, shoutCooldown, refreshWeaponLook, skill, skillXpNeeded, perkState, armorType, temper, weaponBase, armorBase } from './player.js';
 import * as THREE from 'three';
-import { tabs as extTabs, actions as extActions, huds, invSections, pauseItems } from './ext.js';
-import { renderMapImage } from './world.js';
+import { tabs as extTabs, actions as extActions, huds, invSections, pauseItems, buffs as extBuffs, markers as extMarkers, mapView } from './ext.js';
+import { KEYS, glyph, keyList, groups, PAD } from './keys.js';
+import { isPinned, togglePin, pinnedIds, pinnedTargets } from './track.js';
 import { sfx, initAudio } from './audio.js';
 import { wrapAngle } from './util.js';
 
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let mapImg = null, journalTab = 'quests', dialogueNode = null, selSkill = 'oneHanded', selPerk = null;
+let journalTab = 'quests', dialogueNode = null, selSkill = 'oneHanded', selPerk = null;
 
 // ---------------------------------------------------------------- pointer lock / UI state
 export function lockPointer() {
@@ -75,6 +76,48 @@ const last = {};
 function setW(id, frac) { const v = Math.max(0, Math.min(1, frac)); if (last[id] !== v) { last[id] = v; $(id).style.width = (v * 100).toFixed(1) + '%'; } }
 function setT(id, text) { if (last['t' + id] !== text) { last['t' + id] = text; $(id).innerHTML = text; } }
 let compassT = 0;
+let hudT = 0;
+const chip = (icon, label, t, max, bad) => `<span class="buff ${bad ? 'bad' : ''}" title="${esc(label)}"><i>${icon}</i>${esc(label)}${t > 0 ? ` <b>${t >= 60 ? Math.ceil(t / 60) + 'm' : Math.ceil(t) + 's'}</b>` : ''}${t > 0 && max > 0 ? `<u style="width:${Math.min(100, t / max * 100).toFixed(0)}%"></u>` : ''}</span>`;
+function slowHUD(P) {
+  // hotbar
+  let ab = '';
+  P.hotbar.forEach((id, i) => {
+    if (!id) { ab += `<div class="ab empty"><span class="k">${i + 1}</span></div>`; return; }
+    const A = ABILITIES[id], c = abilityCost(id), cd = P.cds[id] || 0;
+    const short = (c.mp && P.mp < c.mp) || (c.sp && P.sp < c.sp);
+    ab += `<div class="ab ${A.school ? 'spell' : 'power'} ${short ? 'nomana' : ''}" title="${esc(A.name)}"><span class="k">${i + 1}</span><span class="i">${A.icon}</span>${c.mp ? `<span class="c">${c.mp}</span>` : c.sp ? `<span class="c st">${c.sp}</span>` : ''}${cd > 0 ? `<div class="cd" style="height:${(Math.min(1, cd / A.cd) * 100).toFixed(0)}%"></div>` : ''}</div>`;
+  });
+  const scd = P.shoutCd / shoutCooldown();
+  ab += `<div class="ab shout ${G.flags.shout ? '' : 'locked'}"><span class="k">${glyph('shout')}</span><span class="i">${G.flags.shout ? '◎' : '🔒'}</span>${G.flags.shout && P.shoutCd > 0 ? `<div class="cd" style="height:${(scd * 100).toFixed(0)}%"></div>` : ''}</div>`;
+  ab += `<div class="ab pot"><span class="k">${glyph('heal')}</span><span class="i" style="color:#e55">⚱</span><span class="c">${(G.inv.healthPotion || 0) + (G.inv.greaterHealth || 0)}</span></div>`;
+  ab += `<div class="ab pot"><span class="k">${glyph('mana')}</span><span class="i" style="color:#59f">⚱</span><span class="c">${G.inv.magickaPotion || 0}</span></div>`;
+  setT('abilities', ab);
+
+  // status: sneak eye, then one chip per active effect with its time left
+  let st = '';
+  if (P.crouch) {
+    const seen = G.enemies.some(e => !e.dead && e.state === 'chase' && e.pos.distanceTo(P.pos) < 45);
+    st += `<div class="eye ${seen ? 'seen' : ''}">${seen ? '◉ DETECTED' : '◌ HIDDEN'}</div>`;
+  }
+  if (P.invisT > 0) st += chip('◐', 'Cloak', P.invisT, 8);
+  if (P.wardT > 0) st += chip('⛨', `Ward ${Math.ceil(P.wardHp)}`, P.wardT, 10);
+  if (P.stoneT > 0) st += chip('🛡', 'Iron Will', P.stoneT, 15);
+  if (P.mightT > 0) st += chip('⚔', 'Might', P.mightT, 90);
+  if (P.guardT > 0) st += chip('⛰', 'Stone', P.guardT, 90);
+  if (P.burnT > 0) st += chip('🔥', 'Burning', P.burnT, 2.5, true);
+  for (const f of extBuffs) { const list = f(); if (list) for (const b of list) st += chip(b.icon || '✦', b.label, b.t || 0, b.max || 0, b.bad); }
+  setT('status', st);
+
+  // quest tracker: the quests pinned in the journal, main questlines first
+  let qt = '';
+  const all = pinnedIds().sort(mainFirst), ids = all.slice(0, 5);
+  for (const id of ids) qt += `<div class="qt ${QUESTS[id].main ? 'main' : ''}"><div class="qn">${esc(QUESTS[id].title)}</div><div class="qo">◇ ${esc(questText(id))}</div></div>`;
+  if (all.length > ids.length) qt += `<div class="qt more"><div class="qo">and ${all.length - ids.length} more pinned</div></div>`;
+  const bo = G.bounty, bd = bo && BOUNTIES.find(x => x.id === bo.id);
+  if (bd) qt += `<div class="qt bounty"><div class="qn">Bounty: ${esc(bd.title)}</div><div class="qo">◇ ${bo.n >= bd.n ? 'Collect your pay at a bounty board.' : `${bo.n}/${bd.n} · ${esc(bd.where)}`}</div></div>`;
+  setT('quest-tracker', qt);
+  const inv = P.invisT > 0; if (last.inv !== inv) { last.inv = inv; $('hud').classList.toggle('invis', inv); }
+}
 
 export function updateHUD(dt) {
   const P = G.player;
@@ -93,43 +136,10 @@ export function updateHUD(dt) {
     const tc = (t.elite ? 'elite ' : '') + (t.stunT > 0 ? 'stag' : ''); if (last.tc !== tc) { last.tc = tc; $('target').className = 'show ' + tc; }
   } else $('target').classList.remove('show');
 
-  // hotbar
-  let ab = '';
-  P.hotbar.forEach((id, i) => {
-    if (!id) { ab += `<div class="ab empty"><span class="k">${i + 1}</span></div>`; return; }
-    const A = ABILITIES[id], c = abilityCost(id), cd = P.cds[id] || 0;
-    const short = (c.mp && P.mp < c.mp) || (c.sp && P.sp < c.sp);
-    ab += `<div class="ab ${A.school ? 'spell' : 'power'} ${short ? 'nomana' : ''}" title="${esc(A.name)}"><span class="k">${i + 1}</span><span class="i">${A.icon}</span>${c.mp ? `<span class="c">${c.mp}</span>` : c.sp ? `<span class="c st">${c.sp}</span>` : ''}${cd > 0 ? `<div class="cd" style="height:${Math.min(1, cd / A.cd) * 100}%"></div>` : ''}</div>`;
-  });
-  const scd = P.shoutCd / shoutCooldown();
-  ab += `<div class="ab shout ${G.flags.shout ? '' : 'locked'}"><span class="k">Z</span><span class="i">${G.flags.shout ? '◎' : '🔒'}</span>${G.flags.shout && P.shoutCd > 0 ? `<div class="cd" style="height:${scd * 100}%"></div>` : ''}</div>`;
-  ab += `<div class="ab pot"><span class="k">Q</span><span class="i" style="color:#e55">⚱</span><span class="c">${(G.inv.healthPotion || 0) + (G.inv.greaterHealth || 0)}</span></div>`;
-  ab += `<div class="ab pot"><span class="k">R</span><span class="i" style="color:#59f">⚱</span><span class="c">${G.inv.magickaPotion || 0}</span></div>`;
-  setT('abilities', ab);
-
-  // status: sneak eye + buffs
-  let st = '';
-  if (P.crouch) {
-    const seen = G.enemies.some(e => !e.dead && e.state === 'chase' && e.pos.distanceTo(P.pos) < 45);
-    st += `<div class="eye ${seen ? 'seen' : ''}">${seen ? '◉ DETECTED' : '◌ HIDDEN'}</div>`;
-  }
-  if (P.invisT > 0) st += `<span class="buff">◐ Cloak ${Math.ceil(P.invisT)}s</span>`;
-  if (P.wardT > 0) st += `<span class="buff">⛨ Ward ${Math.ceil(P.wardHp)}</span>`;
-  if (P.stoneT > 0) st += `<span class="buff">🛡 Iron Will ${Math.ceil(P.stoneT)}s</span>`;
-  if (P.mightT > 0) st += `<span class="buff">⚔ Might ${Math.ceil(P.mightT)}s</span>`;
-  if (P.guardT > 0) st += `<span class="buff">⛰ Stone ${Math.ceil(P.guardT)}s</span>`;
-  if (P.burnT > 0) st += `<span class="buff bad">🔥 Burning</span>`;
-  setT('status', st);
+  // The rest is text that changes a few times a second at most: build it at 10 Hz, not every frame.
+  hudT -= dt;
+  if (hudT <= 0) { hudT = 0.1; slowHUD(P); }
   for (const h of huds) h(dt);
-  const inv = P.invisT > 0; if (last.inv !== inv) { last.inv = inv; $('hud').classList.toggle('invis', inv); }
-
-  // quest tracker
-  let qt = '';
-  const ids = Object.keys(G.quests).filter(id => !G.quests[id].done).sort(mainFirst).slice(0, 3);
-  for (const id of ids) qt += `<div class="qt ${QUESTS[id].main ? 'main' : ''}"><div class="qn">${esc(QUESTS[id].title)}</div><div class="qo">◇ ${esc(questText(id))}</div></div>`;
-  const bo = G.bounty, bd = bo && BOUNTIES.find(x => x.id === bo.id);
-  if (bd) qt += `<div class="qt bounty"><div class="qn">Bounty: ${esc(bd.title)}</div><div class="qo">◇ ${bo.n >= bd.n ? 'Collect your pay at a bounty board.' : `${bo.n}/${bd.n} · ${esc(bd.where)}`}</div></div>`;
-  setT('quest-tracker', qt);
 
   // clock
   const h = Math.floor(G.time), m = Math.floor((G.time % 1) * 60);
@@ -139,36 +149,56 @@ export function updateHUD(dt) {
   if (compassT <= 0) { compassT = 0.05; drawCompass(); }
 }
 
+// The compass strip is redrawn 20 times a second, so its markers are pooled elements that are moved and
+// relabelled in place rather than rebuilt as HTML.
+const cmPool = [];
+let cmN = 0;
+function cmPlace(bearing, heading, text, cls) {
+  const rel = wrapAngle(bearing - heading);
+  if (Math.abs(rel) > Math.PI / 2) return;
+  let c = cmPool[cmN];
+  if (!c) { c = cmPool[cmN] = { el: document.createElement('div'), text: null, cls: null, left: null, on: false }; $('compass-strip').appendChild(c.el); }
+  cmN++;
+  if (c.text !== text) { c.text = text; c.el.textContent = text; }
+  if (c.cls !== cls) { c.cls = cls; c.el.className = 'cm ' + cls; }
+  const left = (50 + rel / (Math.PI / 2) * 50).toFixed(1);
+  if (c.left !== left) { c.left = left; c.el.style.left = left + '%'; }
+  if (!c.on) { c.on = true; c.el.style.display = ''; }
+}
+const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const fmtDist = (d) => (d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d / 5) * 5 + ' m');
 function drawCompass() {
   const P = G.player, heading = -P.yaw;
-  let html = '';
-  const place = (bearing, inner, cls) => {
-    const rel = wrapAngle(bearing - heading);
-    if (Math.abs(rel) > Math.PI / 2) return;
-    html += `<div class="cm ${cls}" style="left:${50 + rel / (Math.PI / 2) * 50}%">${inner}</div>`;
-  };
-  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  dirs.forEach((d, i) => place(i * Math.PI / 4, d, d.length === 1 ? 'card' : 'sub'));
-  for (const k in LOCATIONS) {
-    const L = LOCATIONS[k], dx = L.x - P.pos.x, dz = L.z - P.pos.z, dist = Math.hypot(dx, dz);
-    if (dist < 8) continue;
-    if (G.flags.discovered[k] ? dist < 300 : dist < 120) place(Math.atan2(dx, -dz), L.icon, G.flags.discovered[k] ? 'loc' : 'loc undisc');
+  cmN = 0;
+  for (let i = 0; i < 8; i++) cmPlace(i * Math.PI / 4, heading, DIRS[i], DIRS[i].length === 1 ? 'card' : 'sub');
+  if (!G.instance) {
+    for (const k in LOCATIONS) {
+      const L = LOCATIONS[k], dx = L.x - P.pos.x, dz = L.z - P.pos.z, dist = Math.hypot(dx, dz);
+      if (dist < 8) continue;
+      if (G.flags.discovered[k] ? dist < 300 : dist < 120) cmPlace(Math.atan2(dx, -dz), heading, L.icon, G.flags.discovered[k] ? 'loc' : 'loc undisc');
+    }
+    for (let i = 0; i < extMarkers.length; i++) {
+      const m = extMarkers[i]; if (m.show && !m.show()) continue;
+      const dx = m.x - P.pos.x, dz = m.z - P.pos.z, dist = Math.hypot(dx, dz);
+      if (dist > 6 && dist < (m.range || 160)) cmPlace(Math.atan2(dx, -dz), heading, m.icon, 'loc mk-' + (m.kind || 'place'));
+    }
+    // tracked objectives, each with the distance still to walk
+    for (const q of pinnedTargets()) {
+      const dx = q.x - P.pos.x, dz = q.z - P.pos.z, dist = Math.hypot(dx, dz);
+      if (dist < 4) continue;
+      cmPlace(Math.atan2(dx, -dz), heading, '▼ ' + fmtDist(dist), 'quest');
+    }
+    for (const m of G.markers) { const dx = m.x - P.pos.x, dz = m.z - P.pos.z; if (Math.hypot(dx, dz) > 4) cmPlace(Math.atan2(dx, -dz), heading, m.icon, 'event'); }
   }
-  for (const q of questTargets()) {
-    const dx = q.x - P.pos.x, dz = q.z - P.pos.z;
-    if (Math.hypot(dx, dz) < 4) continue;
-    place(Math.atan2(dx, -dz), '▼', 'quest');
-  }
-  for (const m of G.markers) { const dx = m.x - P.pos.x, dz = m.z - P.pos.z; if (Math.hypot(dx, dz) > 4) place(Math.atan2(dx, -dz), m.icon, 'event'); }
   for (const e of G.enemies) {
     if (e.dead || e.state !== 'chase') continue;
     const dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z;
-    if (Math.hypot(dx, dz) < 60) place(Math.atan2(dx, -dz), e.elite || e.def.boss ? '◆' : '•', 'enemy');
+    if (dx * dx + dz * dz < 3600) cmPlace(Math.atan2(dx, -dz), heading, e.elite || e.def.boss ? '◆' : '•', 'enemy');
   }
-  $('compass-strip').innerHTML = html;
+  for (let i = cmN; i < cmPool.length; i++) if (cmPool[i].on) { cmPool[i].on = false; cmPool[i].el.style.display = 'none'; }
 }
 
-export function setPrompt(text) { setT('prompt', text ? `<span class="key">E</span> ${esc(text)}` : ''); $('prompt').style.opacity = text ? 1 : 0; }
+export function setPrompt(text) { setT('prompt', text ? `<span class="key">${glyph('interact')}</span> ${esc(text)}` : ''); if (last.pr !== !!text) { last.pr = !!text; $('prompt').style.opacity = text ? 1 : 0; } }
 
 // ---------------------------------------------------------------- panels
 export function showPanel(html, cls = '') {
@@ -177,6 +207,7 @@ export function showPanel(html, cls = '') {
 }
 const handlers = {
   tab: (t) => { journalTab = t; renderJournal(); },
+  pin: (id) => { togglePin(id); renderJournal(); },
   close: () => closeUI(),
   use: (id) => { drinkPotion(id); renderJournal(); },
   eqw: (id) => { G.equip.weapon = id; refreshWeaponLook(); renderJournal(); },
@@ -192,12 +223,13 @@ const handlers = {
   opt: (i) => chooseOption(+i),
   resume: () => closeUI(),
   save: () => { save(); renderPause(); },
-  load: () => { if (load()) { closeUI(); notify('Game loaded'); } },
-  newgame: () => { newGame(); closeUI(); banner('Ashvale', 'Speak with Elder Maren'); },
+  // loading from the pause menu throws away unsaved play, so it asks first (saves.js); the death screen does not
+  load: () => { const go = () => { if (load()) { closeUI(); notify('Game loaded'); } }; if (G.ui === 'pause' && extActions.confirmLoad) extActions.confirmLoad(go); else go(); },
+  newgame: () => { if (extActions.newGameGuard && !extActions.newGameGuard('death')) return; newGame(); closeUI(); banner('Ashvale', 'Speak with Elder Maren'); },
   controls: () => renderControls(G.ui),
   back: (to) => { if (to === 'title') renderTitle(); else renderPause(); },
-  title: () => { save(true); G.running = false; renderTitle(); },
-  start: () => { initAudio(); $('hud').classList.remove('hidden'); G.running = true; newGame(); closeUI(); banner('Ashvale', 'Speak with Elder Maren'); },
+  title: () => { const go = () => { save(true); G.running = false; renderTitle(); }; if (extActions.confirmQuit) extActions.confirmQuit(go); else go(); },
+  start: () => { if (extActions.newGameGuard && !extActions.newGameGuard('title')) return; initAudio(); $('hud').classList.remove('hidden'); G.running = true; newGame(); closeUI(); banner('Ashvale', 'Speak with Elder Maren'); },
   continue: () => { initAudio(); $('hud').classList.remove('hidden'); G.running = true; if (load()) { closeUI(); notify('Welcome back'); } },
   victoryok: () => closeUI(),
   gfx: () => { setQuality(nextQuality()); },
@@ -221,10 +253,10 @@ function renderJournal() {
   if (journalTab === 'quests') body = questsHTML();
   if (journalTab === 'skills') body = skillsHTML();
   if (journalTab === 'magic') body = magicHTML();
-  if (journalTab === 'map') body = `<div class="mapwrap"><canvas id="mapcv" width="620" height="620"></canvas><div class="maplegend">▼ quest objective &nbsp; ➤ you &nbsp; ✦ ☠ ⚖ events &nbsp;·&nbsp; <b>Click a place you have discovered to travel there.</b></div></div>`;
+  if (journalTab === 'map') body = mapView.html ? mapView.html() : '<p class="dim">No map.</p>';
   showPanel(`<div class="journal"><div class="tabs">${tabs.map(([id, n, k]) => `<button data-act="tab" data-arg="${id}" class="${journalTab === id ? 'on' : ''}">${n} <small>${k}</small></button>`).join('')}
     <button class="x" data-act="close">✕</button></div><div class="jbody">${body}</div></div>`, 'wide');
-  if (journalTab === 'map') drawMap();
+  if (journalTab === 'map' && mapView.mount) mapView.mount();
   if (ext && ext.after) ext.after($('panel'));
 }
 
@@ -253,13 +285,13 @@ function questsHTML() {
   const ids = Object.keys(G.quests);
   const active = ids.filter(id => !G.quests[id].done).sort(mainFirst);
   const done = ids.filter(id => G.quests[id].done);
-  let h = '<h3>Active</h3>';
+  let h = '<h3>Active <span class="dim small" style="letter-spacing:0;text-transform:none">Pin the quests you want on the tracker, the compass and the map.</span></h3>';
   if (!active.length) h += '<p class="dim">No active quests. Talk to the people of Ashvale and Brindleford, or take a contract from a bounty board.</p>';
   const bo = G.bounty, bd = bo && BOUNTIES.find(x => x.id === bo.id);
   if (bd) h += `<div class="quest"><div class="qn">Bounty: ${esc(bd.title)} <small>CONTRACT</small></div><div class="qs">◇ ${bo.n >= bd.n ? 'Collect your pay at a bounty board.' : `${bo.n}/${bd.n}. Look in ${esc(bd.where)}.`}</div></div>`;
   for (const id of active) {
     const q = G.quests[id], def = QUESTS[id];
-    h += `<div class="quest ${def.main ? 'main' : ''}"><div class="qn">${def.title}${def.main ? ' <small>MAIN</small>' : ''}</div>`;
+    h += `<div class="quest ${def.main ? 'main' : ''} ${isPinned(id) ? 'pinned' : ''}"><div class="qn">${def.title}${def.main ? ' <small>MAIN</small>' : ''}<button class="mini pin ${isPinned(id) ? 'on' : ''}" data-act="pin" data-arg="${id}" title="Pinned quests show on the tracker, the compass and the map">${isPinned(id) ? '◈ Tracked' : '◇ Track'}</button></div>`;
     // a stage may carry skip(): true when the path the player chose went round it
     for (let s = 0; s < q.stage; s++) if (!(def.stages[s].skip && def.stages[s].skip())) h += `<div class="qs done">✓ ${esc(def.stages[s].text.replace(/ \(\{n\}\/\d+\)/, ''))}</div>`;
     h += `<div class="qs">◇ ${esc(questText(id))}</div></div>`;
@@ -332,45 +364,6 @@ function magicHTML() {
     ${locked.length ? `<p class="dim small">Still to discover: ${locked.join(', ')}. Unlock them in the Skills perk trees, or from Old Hilde.</p>` : ''}`;
 }
 
-function drawMap() {
-  const cv = $('mapcv'); if (!cv) return;
-  if (!mapImg) mapImg = renderMapImage(620);
-  const ctx = cv.getContext('2d'), S = cv.width, k = S / (WORLD_HALF * 2);
-  ctx.drawImage(mapImg, 0, 0);
-  const tx = (x) => (x + WORLD_HALF) * k, tz = (z) => (z + WORLD_HALF) * k;
-  ctx.font = 'bold 12px Georgia, serif'; ctx.textAlign = 'center';
-  for (const id in LOCATIONS) {
-    if (!G.flags.discovered[id]) continue;
-    const L = LOCATIONS[id];
-    ctx.fillStyle = '#1b1610'; ctx.beginPath(); ctx.arc(tx(L.x), tz(L.z), 8, 0, 7); ctx.fill();
-    ctx.fillStyle = '#f2e3c0'; ctx.fillText(L.icon, tx(L.x), tz(L.z) + 4.5);
-    ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3; ctx.strokeText(L.name, tx(L.x), tz(L.z) - 12); ctx.fillText(L.name, tx(L.x), tz(L.z) - 12);
-  }
-  for (const m of G.markers) {
-    ctx.fillStyle = '#2a1030'; ctx.beginPath(); ctx.arc(tx(m.x), tz(m.z), 8, 0, 7); ctx.fill();
-    ctx.fillStyle = '#ffd0ff'; ctx.fillText(m.icon, tx(m.x), tz(m.z) + 4.5);
-  }
-  for (const q of questTargets()) {
-    ctx.fillStyle = '#ffcc33'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(tx(q.x), tz(q.z)); ctx.lineTo(tx(q.x) - 7, tz(q.z) - 12); ctx.lineTo(tx(q.x) + 7, tz(q.z) - 12); ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-  const P = G.player;
-  ctx.save(); ctx.translate(tx(P.pos.x), tz(P.pos.z)); ctx.rotate(-P.yaw);
-  ctx.fillStyle = '#ff4030'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 8); ctx.lineTo(0, 4); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.restore();
-  ctx.fillStyle = '#f2e3c0'; ctx.font = 'bold 18px Georgia'; ctx.fillText('N', S / 2, 20);
-  // fast travel: click a discovered place
-  const near = (ev) => {
-    const r = cv.getBoundingClientRect(), mx = (ev.clientX - r.left) * (S / r.width), mz = (ev.clientY - r.top) * (S / r.height);
-    let best = null, bd = 16;
-    for (const id in LOCATIONS) { if (!G.flags.discovered[id]) continue; const d = Math.hypot(tx(LOCATIONS[id].x) - mx, tz(LOCATIONS[id].z) - mz); if (d < bd) { bd = d; best = id; } }
-    return best;
-  };
-  cv.onmousemove = (ev) => { cv.style.cursor = near(ev) ? 'pointer' : 'default'; };
-  cv.onclick = (ev) => { const id = near(ev); if (id && fastTravel(id)) closeUI(); };
-}
-
 // ---------------------------------------------------------------- dialogue
 export function openDialogue(n) { openUI('dialogue'); renderDialogue(n); }
 function renderDialogue(n) {
@@ -410,32 +403,38 @@ export function renderTitle() {
   G.ui = 'title';
   $('hud').classList.add('hidden');
   showPanel(`<div class="title"><div class="logo">ASHVALE</div><div class="subtitle">The Dragon of Frostspire</div>
-    <div class="menu">${hasSave() ? '<button data-act="continue">Continue</button>' : ''}<button data-act="start">New Game</button><button data-act="controls">Controls</button>${extActions.settings ? '<button data-act="settings">Settings</button>' : ''}<button data-act="gfx">Graphics: ${G.quality[0].toUpperCase() + G.quality.slice(1)}</button></div>
+    <div class="menu">${hasSave() ? '<button data-act="continue">Continue</button>' : ''}<button data-act="start">New Game</button>${extActions.slots ? '<button data-act="slots" data-arg="title">Load Game</button>' : ''}<button data-act="controls">Controls</button>${extActions.settings ? '<button data-act="settings">Settings</button>' : ''}<button data-act="gfx">Graphics: ${G.quality[0].toUpperCase() + G.quality.slice(1)}</button></div>
     <p class="dim small">A first-person fantasy RPG · Saves in your browser · v3.0 "The King Under the Root"</p></div>`, 'full');
 }
 export function renderPause() {
   openUI('pause');
-  showPanel(`<div class="title small"><div class="logo">Paused</div><div class="menu">
-    <button data-act="resume">Resume</button><button data-act="save">Save Game</button>${hasSave() ? '<button data-act="load">Load Last Save</button>' : ''}
+  showPanel(`<div class="title small"><div class="logo">Paused</div><div class="menu two">
+    <button data-act="resume">Resume</button><button data-act="save">Save Game</button>${hasSave() ? '<button data-act="load">Load Last Save</button>' : ''}${extActions.slots ? '<button data-act="slots" data-arg="pause">Save Slots</button>' : ''}
     ${pauseItems.map(f => f()).join('')}<button data-act="controls">Controls</button><button data-act="title">Save & Quit to Title</button></div></div>`, 'full dim');
 }
+// The Controls screen is generated from the key table (keys.js), so a key added or rebound there shows here.
 function renderControls(from) {
   const back = from === 'title' ? 'title' : 'pause';
-  showPanel(`<div class="title small"><div class="logo">Controls</div><div class="controls">
-    <div><b>W A S D</b> Move</div><div><b>Mouse</b> Look</div><div><b>Shift</b> Sprint</div><div><b>Space</b> Jump</div>
-    <div><b>Left Click</b> Attack (hold: power attack)</div><div><b>Right Click</b> Block (tap just before a hit: parry)</div><div><b>V / Left Alt</b> Sidestep</div><div><b>1 – 8</b> Hotbar spells & powers</div><div><b>Z</b> Shout</div><div><b>C / Ctrl</b> Sneak</div><div><b>P</b> Magic & hotbar</div>
-    <div><b>E</b> Talk / Loot / Use</div><div><b>Q / R</b> Health / Magicka potion</div><div><b>I</b> Inventory</div><div><b>J</b> Quests</div>
-    <div><b>K</b> Skills & perk trees</div><div><b>M</b> Map (click a place to travel)</div><div><b>F5</b> Quick save</div><div><b>Esc</b> Pause</div></div>
+  const pad = G.usingPad;
+  let h = '';
+  for (const g of groups()) {
+    h += `<div class="cgrp"><h3>${g}</h3>`;
+    for (const k of KEYS) if (k.group === g) h += `<div class="crow"><b>${esc(keyList(k.id))}</b><span>${esc(k.label)}</span>${PAD[k.id] ? `<i class="${pad ? 'on' : ''}">${PAD[k.id]}</i>` : '<i></i>'}</div>`;
+    h += '</div>';
+  }
+  showPanel(`<div class="title small wide"><div class="logo">Controls</div><div class="controls keyref">${h}</div>
+    <p class="dim small">The right-hand column is the gamepad. Keys can be changed under Settings, Controls.</p>
     <div class="menu"><button data-act="back" data-arg="${back}">Back</button></div></div>`, 'full dim');
   G.ui = from;
 }
 export function showDeath() {
   if (G.instance) return;   // a death inside an instance is handled by the instance (you wake at its entrance)
-  setTimeout(() => {
+  const screen = extActions.deathScreen = () => {
     openUI('death');
     showPanel(`<div class="title small death"><div class="logo">You Died</div><div class="menu">
       ${hasSave() ? '<button data-act="load">Load Last Save</button>' : ''}<button data-act="newgame">New Game</button></div></div>`, 'full dim');
-  }, 1600);
+  };
+  setTimeout(screen, 1600);
 }
 export function showVictory() {
   openUI('victory');

@@ -8,7 +8,8 @@ import { updateEvents, triggerEvent } from './events.js';
 import { findInteractable, updateDiscovery, tickAutosave, save } from './logic.js';
 import { initUI, updateHUD, setPrompt, renderTitle, renderPause, openJournal, closeUI, lockPointer, chooseOption, notify, updateFloats } from './ui.js';
 import { sfx } from './audio.js';
-import { emit, refreshStats } from './ext.js';
+import { emit, refreshStats, uiEsc } from './ext.js';
+import { KEYS, actionFor, canon, bindAction, fire, capturing, capture, syncTabs } from './keys.js';
 import './modules.js';   // feature modules register themselves through ext.js
 import { QUALITY, LOWQ, HIGHQ } from './quality.js';
 import { buildPost } from './post.js';
@@ -37,6 +38,7 @@ setTimeout(() => {
   buildViewModel(camera);
   G.player = newPlayer();
   initUI();
+  syncTabs();   // journal tabs that feature modules registered get their rows in the key table
   loading.remove();
   renderTitle();
   G.titleMs = Math.round(performance.now());   // time until the title screen is up
@@ -91,41 +93,59 @@ const hooks = {
 // ---------------------------------------------------------------- input
 const canvas = renderer.domElement;
 const SENS = 0.0022;
-addEventListener('keydown', (e) => {
-  if (e.code === 'F5' || e.code === 'Tab' || e.code === 'F9' || e.code === 'AltLeft') e.preventDefault();
+// Keyboard input goes through the key table (keys.js): a physical key is looked up there, hold actions
+// set G.keys under their default code and trigger actions run the handlers bound below. The gamepad
+// (gamepad.js) calls the same press/release through G.input, so both devices do exactly the same things.
+bindAction('interact', () => { if (G.interact) G.interact.act(); });
+bindAction('sneak', toggleCrouch);
+bindAction('shout', shout);
+bindAction('heal', quickHeal);
+bindAction('dodge', quickDodge);
+bindAction('mana', () => drinkPotion('magickaPotion'));
+bindAction('quicksave', () => save());
+function press(k, repeat = false) {
   if (G.ui) {
-    if (G.ui === 'dialogue' && /^Digit[1-9]$/.test(e.code)) { chooseOption(+e.code.slice(5) - 1); return; }
-    if (e.code === 'Escape' && ['journal', 'dialogue', 'shop', 'victory', 'pause'].includes(G.ui)) { closeUI(); return; }
-    if (G.ui === 'journal' || G.ui === 'shop') {
-      const tab = { KeyI: 'inventory', Tab: 'inventory', KeyJ: 'quests', KeyK: 'skills', KeyP: 'magic', KeyM: 'map' }[e.code];
-      if (tab && G.ui === 'journal') openJournal(tab);
-      else if (tab) closeUI();
-    }
+    if (G.ui === 'photo') { if (k.hold) G.keys[canon(k)] = true; else if (k.id === 'photo' && !repeat) fire('photo'); return; }
+    if (k.tab && !repeat && (G.ui === 'journal' || G.ui === 'shop')) { if (G.ui === 'journal') openJournal(k.tab); else closeUI(); }
     return;
   }
   if (!G.running) return;
-  G.keys[e.code] = true;
-  const P = G.player; if (P.dead) return;
-  switch (e.code) {
-    case 'KeyE': if (G.interact) { G.interact.act(); } break;
-    case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6': case 'Digit7': case 'Digit8':
-      useHotbar(+e.code.slice(5) - 1); break;
-    case 'KeyC': case 'ControlLeft': toggleCrouch(); break;
-    case 'KeyP': openJournal('magic'); break;
-    case 'KeyZ': shout(); break;
-    case 'KeyQ': quickHeal(); break;
-    case 'KeyV': case 'AltLeft': quickDodge(); break;
-    case 'KeyR': drinkPotion('magickaPotion'); break;
-    case 'KeyI': case 'Tab': openJournal('inventory'); break;
-    case 'KeyJ': openJournal('quests'); break;
-    case 'KeyK': openJournal('skills'); break;
-    case 'KeyM': openJournal('map'); break;
-    case 'F5': save(); break;
+  if (k.hold) G.keys[canon(k)] = true;
+  if (repeat || G.player.dead) return;
+  if (k.tab) openJournal(k.tab); else fire(k.id);
+}
+function release(k) { if (k.hold) G.keys[canon(k)] = false; }
+// escape(): what the Escape key does in a menu; pause(): open the pause menu from the world
+function escapeUI() {
+  if (!G.ui) return;
+  if (uiEsc[G.ui]) uiEsc[G.ui]();
+  else if (['journal', 'dialogue', 'shop', 'victory', 'pause'].includes(G.ui)) closeUI();
+}
+G.input = {
+  press: (id) => { const k = KEYS.find(x => x.id === id); if (k) press(k); }, release: (id) => { const k = KEYS.find(x => x.id === id); if (k) release(k); },
+  hotbar: (i) => { if (G.running && !G.ui && !G.player.dead) useHotbar(i); },
+  attack: (down) => { if (!G.running || G.ui) return; G.mouse.left = down; if (down) startAttack(); else releaseAttack(); },
+  escape: escapeUI, pause: () => { if (G.running && !G.ui && !G.player.dead) renderPause(); },
+};
+addEventListener('keydown', (e) => {
+  G.usingPad = false;
+  if (capturing()) { e.preventDefault(); capture(e.code); return; }
+  const k = actionFor(e.code);
+  if (k || e.code === 'Tab' || e.code === 'AltLeft' || /^F\d+$/.test(e.code) && e.code !== 'F11' && e.code !== 'F12') e.preventDefault();
+  if (G.ui) {
+    if (G.ui === 'dialogue' && /^Digit[1-9]$/.test(e.code)) { chooseOption(+e.code.slice(5) - 1); return; }
+    if (e.code === 'Escape') { escapeUI(); return; }
+    if (k) press(k, e.repeat);
+    return;
   }
+  if (!G.running) return;
+  if (/^Digit[1-8]$/.test(e.code)) { if (!e.repeat && !G.player.dead) useHotbar(+e.code.slice(5) - 1); return; }
+  if (k) press(k, e.repeat);
 });
-addEventListener('keyup', (e) => { G.keys[e.code] = false; });
+addEventListener('keyup', (e) => { const k = actionFor(e.code); if (k) release(k); });
 addEventListener('blur', () => { for (const k in G.keys) G.keys[k] = false; G.mouse.left = G.mouse.right = false; });
 canvas.addEventListener('mousedown', (e) => {
+  G.usingPad = false;
   if (!G.running || G.ui) return;
   if (!G.locked) { lockPointer(); return; }
   if (e.button === 0) { G.mouse.left = true; startAttack(); }
@@ -165,7 +185,7 @@ function stepOnce(dt, render = true) {
     updatePlayer(dt);
     // hit-stop: freeze the world for a split second when a blow lands
     let wdt = dt;
-    if (G.hitStop > 0) { G.hitStop -= dt; wdt = dt * 0.06; }
+    if (G.hitStop > 0) { G.hitStop -= dt; if (!G.noHitStop) wdt = dt * 0.06; }
     updateEnemies(wdt);
     updateNPCs(dt);
     updateFx(wdt, hooks);
@@ -202,6 +222,6 @@ import * as UIm from './ui.js';
 import * as EN from './entities.js';
 import * as EXT from './ext.js';
 window.__mods = Object.assign(window.__mods || {}, { PL, LG, UI: UIm, EN, EXT, triggerEvent });   // feature modules may add themselves first
-Object.assign(G, { composer });
+Object.assign(G, { composer, post });
 // test hook: advance the simulation n frames and render once (used for automated screenshots)
 window.__step = (n = 1, dt = 0.05, render = true) => { for (let i = 0; i < n; i++) stepOnce(dt, render && i === n - 1); return render ? renderer.domElement.toDataURL('image/png') : null; };

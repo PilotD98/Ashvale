@@ -66,18 +66,27 @@ export const rows = [
 ];
 export function addSettingsRow(fn, at = rows.length) { rows.splice(at, 0, fn); }
 
-let from = 'pause';
-function render() {
-  showPanel(`<div class="title small"><div class="logo">Settings</div><div class="settings">${rows.map(f => f()).join('')}</div>
+// A row function may carry a `page` name (fn.page = 'Interface'); rows without one are on the first page, 'Game'.
+// With more than one page the screen grows a row of page buttons along the top.
+let from = 'pause', page = 'Game';
+function render(keep) {
+  const pages = ['Game']; for (const f of rows) if (f.page && !pages.includes(f.page)) pages.push(f.page);
+  if (!pages.includes(page)) page = 'Game';
+  const old = document.querySelector('#panel .settings'), top = keep && old ? old.scrollTop : 0;
+  const nav = pages.length > 1 ? `<div class="set-tabs">${pages.map(p => `<button class="mini ${p === page ? 'on' : ''}" data-act="setPage" data-arg="${p}">${p}</button>`).join('')}</div>` : '';
+  showPanel(`<div class="title small"><div class="logo">Settings</div>${nav}<div class="settings">${rows.filter(f => (f.page || 'Game') === page).map(f => f()).join('')}</div>
     <div class="menu"><button data-act="back" data-arg="${from}">Back</button></div></div>`, 'full dim');
   for (const inp of document.querySelectorAll('#panel input[data-set]')) {
     inp.addEventListener('input', () => { const k = inp.dataset.set; set(k, inp.value); const v = document.querySelector(`#panel [data-val="${k}"]`); if (v) v.textContent = TEXT[k](S[k]); });
   }
+  if (top) document.querySelector('#panel .settings').scrollTop = top;
   G.ui = from;
 }
-registerAction('settings', () => { from = G.ui === 'title' ? 'title' : 'pause'; render(); });
+// 'keep' as the argument redraws the page that is open (after an option on it changed)
+registerAction('settings', (arg) => { if (arg !== 'keep') { from = G.ui === 'title' ? 'title' : 'pause'; page = 'Game'; } render(arg === 'keep'); });
+registerAction('setPage', (p) => { page = p; render(); });
 registerAction('setgfx', (q) => setQuality(q));
-registerAction('setOpt', (arg) => { const [k, v] = arg.split(':'); set(k, +v); render(); });
+registerAction('setOpt', (arg) => { const [k, v] = arg.split(':'); set(k, +v); render(true); });
 registerPauseItem(() => '<button data-act="settings">Settings</button>');
 
 export const settings = { get state() { return S; }, set, DIFFS, rows, addSettingsRow };

@@ -42,7 +42,7 @@ export function buildViewModel(camera) {
   const fist = new THREE.Mesh(new THREE.SphereGeometry(0.05, 14, 10), glove); fist.scale.set(0.95, 1.15, 0.9); hand.add(fist);
   for (let i = 0; i < 4; i++) { const k = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.03, 3, 6), glove); k.rotation.z = Math.PI / 2; k.position.set(-0.018, 0.035 - i * 0.022, 0.035); hand.add(k); }
   swordG = new THREE.Group(); hand.add(swordG);
-  const leather = bootMaterial(0x2a1a10), brass = new THREE.MeshStandardMaterial({ color: 0x9a7a3a, roughness: 0.3, metalness: 0.9 });
+  const leather = bootMaterial(0x2a1a10), brass = new THREE.MeshStandardMaterial({ color: 0x8a6c34, roughness: 0.62, metalness: 0.55, envMapIntensity: 0.45 });   // worn brass: a polished guard threw sun glints far over the bloom threshold
   swordG.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.023, 0.2, 10), leather));
   const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 8), brass); pommel.position.y = -0.115; swordG.add(pommel);
   const guard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.035, 0.045), brass); guard.position.y = 0.115; swordG.add(guard);
@@ -649,11 +649,11 @@ export function updatePlayer(dt) {
   P.eye = (P.eye ?? 1.7) + ((P.dead ? 0.4 : P.crouch ? 1.05 : 1.7) - (P.eye ?? 1.7)) * Math.min(1, dt * 10);
   P.shake = Math.max(0, (P.shake || 0) - dt * 3.5); P.hurtKick = Math.max(0, (P.hurtKick || 0) - dt * 5);
   P.spinT = Math.max(0, (P.spinT || 0) - dt);
-  const sh = P.shake * P.shake * 0.035, spin = P.spinT > 0 ? EASE.io(1 - P.spinT / 0.55) * Math.PI * 2 : 0;
+  const shk = Math.min(1, P.shake) * (G.shakeMul ?? 1), sh = shk * shk * 0.035, spin = P.spinT > 0 ? EASE.io(1 - P.spinT / 0.55) * Math.PI * 2 : 0;
   cam.position.set(P.pos.x + bobX * Math.cos(P.yaw), P.pos.y + P.eye + bob, P.pos.z - bobX * Math.sin(P.yaw));
   const swingRoll = P.swingT > 0 && P.swingKind.startsWith('slash') ? Math.sin((1 - P.swingT / P.swingDur) * Math.PI) * (P.swingKind === 'slashA' ? 0.035 : -0.035) : 0;
   const chopDip = P.swingT > 0 && (P.swingKind === 'chop' || P.swingKind === 'power') ? Math.sin((1 - P.swingT / P.swingDur) * Math.PI) * -0.04 : 0;
-  cam.rotation.set(P.pitch + (Math.random() - 0.5) * sh + P.hurtKick * 0.05 + chopDip, P.yaw + spin + (Math.random() - 0.5) * sh, (P.dead ? 0.6 : 0) + swingRoll + (Math.random() - 0.5) * sh * 0.5 - bobX * 0.15, 'YXZ');
+  cam.rotation.set(P.pitch + (Math.random() - 0.5) * sh + P.hurtKick * 0.05 * (G.shakeMul ?? 1) + chopDip, P.yaw + spin + (Math.random() - 0.5) * sh, (P.dead ? 0.6 : 0) + swingRoll + (Math.random() - 0.5) * sh * 0.5 - bobX * 0.15, 'YXZ');
   // view model: keyframed swings, smooth blending into block / charge / idle, weapon sway from mouse movement
   P.swingT = Math.max(0, P.swingT - dt); P.castT = Math.max(0, P.castT - dt);
   if (rig) {

@@ -11,7 +11,8 @@
 //   kill(e)                  an enemy died (e.type, e.def, e.elite, e.temp, e.tag, e.name, e.lvl)
 //   loot(e, L)               the player searched corpse e; L is its loot table
 //   chest(it)                a world chest was opened
-//   item(id, n)  gold(n)     the player gained items / gold (n may be negative for gold spent)
+//   item(id, n, silent)  gold(n, silent)   the player gained items / gold (n may be negative for gold spent)
+//   saved(silent)  saveFailed(full)        the save was written / could not be (full: storage quota)
 //   xp(n)  levelUp(level)
 //   discover(locId)  travel(locId)
 //   questStart(id)  questStage(id, stage)  questDone(id)
@@ -22,6 +23,12 @@
 //   parry(src)  dodge()  death()  cast(abilityId)  potion(itemId)  shout()
 //   craft(kind, id)          kind: 'temper' | 'rune' | 'brew'
 //   skillUp(skillId, level)  perk(perkId)
+// The interface modules emit:
+//   lowHealth(on)            the player dropped under / climbed back over a quarter health (audio may add a heartbeat)
+//   heartbeat()              one beat, about once a second while health is low
+//   heavyWindup(e)           enemy e has begun a heavy, telegraphed attack
+//   photo(on)                photo mode was entered / left
+//   slot(n)                  the active save slot changed
 // Instances (instances.js) emit:
 //   instanceEnter(id, tier)  instanceLeave(id, reason)   reason: 'exit' | 'death' | 'done' | 'reset'
 //   instanceClear({ id, tier, time })      a delve's boss fell (id 'depths' | 'deep' | 'sanctum', tier 0/1/2, time in seconds)
@@ -34,7 +41,7 @@
 //   deed(def, tier)                                                                                 (achievements.js)
 const listeners = {};
 export function on(name, fn) { (listeners[name] || (listeners[name] = [])).push(fn); }
-export function emit(name, a, b) { const l = listeners[name]; if (l) for (let i = 0; i < l.length; i++) l[i](a, b); }
+export function emit(name, a, b, c) { const l = listeners[name]; if (l) for (let i = 0; i < l.length; i++) l[i](a, b, c); }
 
 // STATS  addStatProvider(() => ({ dmgMul: 1.1, armor: 12, maxHp: 20 })). Keys ending in "Mul" multiply
 // together (default 1); every other key adds up (default 0). The core reads:
@@ -74,6 +81,22 @@ export function registerAction(name, fn) { actions[name] = fn; }
 export function registerHud(fn) { huds.push(fn); }
 export function registerInvSection(fn) { invSections.push(fn); }
 export function registerPauseItem(fn) { pauseItems.push(fn); }
+// registerEsc(uiName, fn)                        what Escape does while G.ui === uiName (screens the core does not know)
+// registerBuff(() => [{ icon, label, t, max, bad }])   extra entries for the row of active effects above the health bar
+//                                                (t: seconds left, max: full duration for the timer ring, bad: a harmful effect)
+export const uiEsc = {}, buffs = [];
+// mapView.html() / mapView.mount(): the journal's Map tab, supplied by map.js (the core falls back to a plain note without it)
+export const mapView = {};
+export function registerEsc(name, fn) { uiEsc[name] = fn; }
+export function registerBuff(fn) { buffs.push(fn); }
+
+// MARKERS  registerMarker({ id, x, z, icon, label, kind, show: () => bool, travel: locId })
+// A fixed place worth showing on the compass, the minimap and the map that is not one of data.js LOCATIONS
+// (delve doors, the arena, a stable, a book stand...). `kind` picks the colour ('door', 'place', 'npc',
+// 'friend'); `show` hides it until it is true (default: always). Re-registering an id replaces the old one.
+export const markers = [];
+export function registerMarker(m) { const i = markers.findIndex(o => o.id === m.id); if (i >= 0) markers[i] = m; else markers.push(m); return m; }
+export function removeMarker(id) { const i = markers.findIndex(o => o.id === id); if (i >= 0) markers.splice(i, 1); }
 
 // DIALOGUE  registerSideWork(npcId, (npc, h) => options[]) adds conversation options to an NPC.
 // `h` carries the core's helpers: { node, bye, questOpt, done, has, trainNode, dialogue, openShop }.

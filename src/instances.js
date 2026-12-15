@@ -54,7 +54,13 @@ export function makeKit(def) {
   const g = new THREE.Group(); g.visible = false; G.scene.add(g);
   const ox = def.origin.x, oz = def.origin.z, FY = def.floorY;
   const buckets = new Map(), regions = [], anchors = [];
-  const K = { g, ox, oz, FY, regions, anchors, gates: [] };
+  // waypoint graph for enemy path-finding (steer.js): room centres, both sides of each doorway, corridor ends.
+  // Nodes are in world coordinates; nodes of different pieces that end up close together are joined in finish().
+  const nav = { nodes: [], edges: [] };
+  const navNode = (x, z, grp) => { nav.nodes.push({ x: ox + x, z: oz + z, grp }); nav.edges.push([]); return nav.nodes.length - 1; };
+  const navLink = (a, b) => { if (a !== b && !nav.edges[a].includes(b)) { nav.edges[a].push(b); nav.edges[b].push(a); } };
+  let navGrp = 0;
+  const K = { g, ox, oz, FY, regions, anchors, gates: [], nav };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), v = new THREE.Vector3(), s = new THREE.Vector3();
 
   K.wx = (x) => ox + x; K.wz = (z) => oz + z;
@@ -92,6 +98,11 @@ export function makeKit(def) {
       for (const x of list) x.dispose();
     }
     buckets.clear();
+    // join the graph across pieces: a doorway's outer node to the corridor end (or the next room's doorway) beside it
+    for (let i = 0; i < nav.nodes.length; i++) for (let j = i + 1; j < nav.nodes.length; j++) {
+      const a = nav.nodes[i], b = nav.nodes[j];
+      if (a.grp !== b.grp && Math.hypot(a.x - b.x, a.z - b.z) < 5.5) navLink(i, j);
+    }
   };
   // ---- colliders (walls block sight and shots as well as feet)
   K.solidBox = (x, z, hw, hd, h = 30) => addBox(ox + x, oz + z, hw, hd, h);
@@ -104,6 +115,13 @@ export function makeKit(def) {
     K.region(o.x - hw, o.x + hw, o.z - hd, o.z + hd, y);
     K.box(o.floor, o.w, 0.6, o.d, o.x, y - 0.3, o.z);
     if (o.ceil) K.box(o.ceil, o.w + WALL * 2, 0.6, o.d + WALL * 2, o.x, y + H + 0.3, o.z);
+    { const grp = ++navGrp, c = navNode(o.x, o.z, grp), ins = [];
+      for (const d of o.doors || []) {
+        const ns = d.side === 'n' || d.side === 's', sgn = d.side === 'n' || d.side === 'w' ? -1 : 1, edge = ns ? hd : hw;
+        const at = (k) => ns ? [o.x + d.at, o.z + sgn * (edge + k)] : [o.x + sgn * (edge + k), o.z + d.at];
+        const a = navNode(...at(-1.6), grp), b = navNode(...at(WALL + 1.3), grp);
+        navLink(c, a); navLink(a, b); for (const i of ins) navLink(i, a); ins.push(a);
+      } }
     for (const side of ['n', 's', 'e', 'w']) {
       const ns = side === 'n' || side === 's', half = ns ? hw + WALL : hd, sgn = side === 'n' || side === 'w' ? -1 : 1;
       const doors = (o.doors || []).filter(d => d.side === side).sort((a, b) => a.at - b.at);
@@ -135,6 +153,7 @@ export function makeKit(def) {
     const ax = o.axis === 'x', y0 = o.y0 || 0, y1 = o.y1 ?? y0;
     const len = ax ? o.x1 - o.x0 : o.z1 - o.z0, wid = ax ? o.z1 - o.z0 : o.x1 - o.x0, cx = (o.x0 + o.x1) / 2, cz = (o.z0 + o.z1) / 2;
     K.region(o.x0, o.x1, o.z0, o.z1, y0, y1, o.axis);
+    { const grp = ++navGrp, a = ax ? navNode(o.x0 + 1, cz, grp) : navNode(cx, o.z0 + 1, grp), m = navNode(cx, cz, grp), b = ax ? navNode(o.x1 - 1, cz, grp) : navNode(cx, o.z1 - 1, grp); navLink(a, m); navLink(m, b); }
     const lo = Math.min(y0, y1), hi = Math.max(y0, y1), slope = Math.atan2(y1 - y0, len), run = Math.hypot(len, y1 - y0);
     const tilt = (material, yOff) => K.box(material, ax ? run : wid, 0.6, ax ? wid : run, cx, (y0 + y1) / 2 + yOff, cz, 0, ax ? 0 : -slope, ax ? slope : 0);
     if (o.steps && y0 !== y1) {
@@ -157,6 +176,11 @@ export function makeKit(def) {
   K.round = (o) => {
     const y = o.y || 0, n = o.n || 32, R = o.r;
     K.region(o.x - R, o.x + R, o.z - R, o.z + R, y);
+    { const grp = ++navGrp, c = navNode(o.x, o.z, grp), ins = [];
+      for (const d of o.doors || []) {
+        const a = navNode(o.x + Math.cos(d.ang) * (R - 1.6), o.z + Math.sin(d.ang) * (R - 1.6), grp), b = navNode(o.x + Math.cos(d.ang) * (R + WALL + 1.3), o.z + Math.sin(d.ang) * (R + WALL + 1.3), grp);
+        navLink(c, a); navLink(a, b); for (const i of ins) navLink(i, a); ins.push(a);
+      } }
     K.put(o.floor, new THREE.CylinderGeometry(R + 0.4, R + 0.4, 0.6, 48), o.x, y - 0.3, o.z);
     if (o.ceil) K.put(o.ceil, new THREE.CylinderGeometry(R + WALL, R + WALL, 0.6, 32), o.x, y + o.h + 0.3, o.z);
     const inDoor = (a, pad = 0) => (o.doors || []).find(d => Math.abs(Math.atan2(Math.sin(a - d.ang), Math.cos(a - d.ang))) < Math.asin(Math.min(1, (d.w / 2 + pad) / R)));
