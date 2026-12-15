@@ -128,7 +128,7 @@ function update(now) {
   const w = inside ? null : weatherState(), day = daylight(), night = 1 - ss(0.15, 0.4, day);
   const rain = w ? (playing ? w.rain : 0) : 0, cold = w ? w.cold : 0, windK = w ? w.wind : 0, mire = w ? w.mire : 0;
   // wind: always a little, more with height and weather; gusts come and go on slow waves
-  const gust = 0.6 + 0.25 * Math.sin(now * 0.31) + 0.15 * Math.sin(now * 0.83 + 1.3) + 0.1 * Math.sin(now * 1.9), high = playing ? ss(18, 62, pos.y) : 0.25;
+  const gust = 0.65 + 0.2 * Math.sin(now * 0.31) + 0.1 * Math.sin(now * 0.83 + 1.3) + 0.05 * Math.sin(now * 1.9), high = playing ? ss(18, 62, pos.y) : 0.25;
   const wind = inside ? 0 : (0.045 + high * 0.13 + Math.max(0, windK - 1) * 0.09) * gust;
   set('wind', wind, now, 0.7); if (!inside) beds.wind.f.frequency.setTargetAtTime(260 + 500 * gust * (0.6 + high) + windK * 60, now, 0.8);
   const whistle = inside ? 0 : (high * high * 0.03 + ss(1.6, 2.6, windK) * 0.03) * Math.max(0, gust - 0.35) * 1.6;

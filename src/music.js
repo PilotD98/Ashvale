@@ -330,6 +330,7 @@ export function createEngine(ctx, dest) {
       [[0, [-12, 0, 4, 7]], [2, [-7, 0, 5, 9]], [3, [-12, 0, 4, 7, 12]]].forEach(([at, ch]) => ch.forEach(m => P(m, at, at === 3 ? 2.6 : 1.1, 0.03)));
       [0, 4, 7, 12, 16].forEach((m, i) => H(m, 3 + i * 0.08, 3, 0.11)); Dm('big', 0, 0.45); Dm('lo', 1, 0.3); Dm('lo', 2, 0.3); Dm('mid', 2.5, 0.3); Dm('mid', 2.75, 0.3); Dm('big', 3, 0.5); len = 6.4; depth = 0.2;
     }
+    else if (name === 'deed') { [0, 7, 12, 16, 19].forEach((m, i) => H(m, i * 0.07, 2.5, 0.1)); B(0, 0.1, 0.25, 0.06); B(7, 0.4, 0.9, 0.07); [-12, 0, 7].forEach(m => P(m, 0.4, 1.0, 0.03)); Dm('mid', 0.1, 0.22); Dm('lo', 0.4, 0.3); len = 2.4; depth = 0.5; }
     else if (name === 'calm') { H(-5, 0, 3, 0.09); H(2, 0.25, 3, 0.08); H(0, 0.7, 3, 0.09); P(-12, 0.7, 1.2, 0.03); P(-5, 0.7, 1.2, 0.03); len = 2.4; depth = 0.6; }
     else if (name === 'death') { Dm('big', 0, 0.5); [[0, 12], [0.9, 10], [1.8, 8], [2.7, 7]].forEach(([at, m]) => B(m - 12, at, 0.85, 0.07)); [-12, 0, 3, 7].forEach(m => P(m, 2.7, 3, 0.035)); I.drone(sting, t, r - 24, 5, 0.08); Dm('lo', 2.7, 0.3); len = 6.5; depth = 0.05; }
     else return;
@@ -416,6 +417,7 @@ on('levelUp', () => sting('level'));
 on('questDone', () => sting('quest'));
 on('discover', () => sting('discover'));
 on('death', () => sting('death'));
+on('deed', () => sting('deed'));
 on('instanceClear', () => { dir.bossKill = false; dir.kills = 0; sting('triumph'); });
 on('arenaWave', () => sting('victory'));
 on('kill', (e) => { dir.kills++; if (e && e.def && e.def.boss) { dir.bossKill = true; if (e.type === 'dragon') { dir.bossKill = false; sting('triumph'); } } });
@@ -426,6 +428,9 @@ on('newGame', reset); on('load', reset);
 // Render `seconds` of a state (or one instrument) on an OfflineAudioContext and measure it.
 async function offline(what, seconds = 8, o = {}) {
   const sr = 44100, oc = new OfflineAudioContext(2, Math.floor(sr * seconds), sr), eng = createEngine(oc, oc.destination);
+  const pcs = new Array(12).fill(0); let notes = 0, msum = 0;        // what was played: pitch classes and mean pitch
+  for (const k of ['harp', 'pad', 'horn', 'flute', 'drone', 'choir']) { const f = eng.inst[k]; eng.inst[k] = (to, t, m, dur, v, a, b) => { pcs[((Math.round(m) % 12) + 12) % 12]++; notes++; msum += m; return f(to, t, m, dur, v, a, b); }; }
+  let drums = 0; { const f = eng.inst.drum; eng.inst.drum = (to, t, type, v) => { drums++; return f(to, t, type, v); }; }
   if (eng.inst[what] || o.drum) {
     if (o.drum) for (let i = 0; i < 4; i++) eng.inst.drum(oc.destination, 0.1 + i * 0.5, what, 0.5);
     else [57, 64, 69].forEach((m, i) => eng.inst[what](oc.destination, 0.1 + i * 0.6, m + (what === 'drone' ? -24 : 0), 1.2, 0.2));
@@ -439,6 +444,19 @@ async function offline(what, seconds = 8, o = {}) {
     if (++wn === W) { if (Math.sqrt(win / W) < 0.002) quiet++; win = 0; wn = 0; }
   }
   const n = L.length, out = { rms: +Math.sqrt(sum / n).toFixed(4), peak: +peak.toFixed(3), dc: +(dc / n).toFixed(5), nan, quietHalfSeconds: quiet, of: Math.floor(n / W) };
+  // spectral centroid (Hz) of the mono mix, averaged over 4096-sample frames
+  { const N = 4096, re = new Float32Array(N), im = new Float32Array(N), mag = new Float64Array(N / 2); let frames = 0;
+    for (let o = 0; o + N <= n; o += N * 2) {
+      for (let i = 0; i < N; i++) { re[i] = (L[o + i] + Rr[o + i]) * 0.5 * (0.5 - 0.5 * Math.cos(6.283185 * i / N)); im[i] = 0; }
+      for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { const t = re[i]; re[i] = re[j]; re[j] = t; } }
+      for (let len = 2; len <= N; len <<= 1) { const an = -6.283185307 / len, wr = Math.cos(an), wi = Math.sin(an);
+        for (let i = 0; i < N; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const a = i + k, b = a + len / 2, xr = re[b] * cr - im[b] * ci, xi = re[b] * ci + im[b] * cr; re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } }
+      for (let i = 1; i < N / 2; i++) mag[i] += re[i] * re[i] + im[i] * im[i]; frames++;
+    }
+    let num = 0, den = 0, lo = 0; for (let i = 1; i < N / 2; i++) { num += mag[i] * i * sr / N; den += mag[i]; if (i * sr / N < 200) lo += mag[i]; }
+    out.centroid = den ? Math.round(num / den) : 0; out.below200 = den ? +(lo / den).toFixed(3) : 0;
+  }
+  out.notes = notes; out.drums = drums; out.meanMidi = notes ? +(msum / notes).toFixed(1) : 0; out.pcs = pcs.join(',');
   if (eng.cur) { out.bars = eng.cur.bar; out.motifs = eng.cur.motifs || 0; }
   return out;
 }

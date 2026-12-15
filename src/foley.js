@@ -4,7 +4,7 @@
 //    each placed where the enemy stands (see sfx.voice in audio.js)
 //  - small moments that were silent: chests, delve doors, drinking, searching a body, jumping and landing,
 //    spells and arrows striking, a heartbeat at low health
-import { A, sfx, setBusVolume } from './audio.js';
+import { A, sfx, setBusVolume, onAudioTick } from './audio.js';
 import { G } from './state.js';
 import { on } from './ext.js';
 import { ground, WATER, surfaceWeights } from './world.js';
@@ -82,3 +82,17 @@ on('loot', () => sfx.loot());
 on('travel', () => sfx.whoosh());
 const resetBody = () => { wasGround = true; lastVy = 0; heartT = 0; };
 on('newGame', resetBody); on('load', resetBody);
+
+// ------------------------------------------------------------------ menus
+// A screen opening or closing is seen from the audio tick (ten times a second) rather than hooked into ui.js;
+// the pause menu and the title are left to the click of the button that leads to them.
+let lastUI = null;
+onAudioTick(() => {
+  const u = G.running ? G.ui || null : null;
+  if (u !== lastUI) { if (u && !lastUI && u !== 'pause' && u !== 'dead') sfx.uiOpen(); else if (!u && lastUI && lastUI !== 'dead') sfx.uiClose(); lastUI = u; }
+});
+let hoverEl = null;
+if (typeof document !== 'undefined') document.addEventListener('pointerover', (ev) => {
+  const b = ev.target && ev.target.closest ? ev.target.closest('button[data-act]') : null;
+  if (b !== hoverEl) { hoverEl = b; if (b && !b.disabled) sfx.uiHover(); }
+}, true);

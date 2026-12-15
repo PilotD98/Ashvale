@@ -12,7 +12,7 @@ export const A = {
   step: null,                            // () => ({ surface, sprint, sneak }), set by foley.js
 };
 let ctx = null, master = null, volMul = 1, mute = false, cur = null, timer = 0;
-const vols = { music: 1, amb: 1, sfx: 1 }, BASE = { music: 0.55, amb: 0.6, sfx: 0.8 };
+const vols = { music: 1, amb: 1, sfx: 1 }, BASE = { music: 0.45, amb: 0.6, sfx: 0.8 };
 const ready = [], tickers = [];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const R = (a, b) => a + Math.random() * (b - a);
@@ -24,8 +24,9 @@ export function onAudio(fn) { if (ctx) fn(A); else ready.push(fn); }
 export function onAudioTick(fn) { tickers.push(fn); }
 // Count a voice and free its nodes when its source ends.
 export function reap(src, a, b, c, d) {
-  A.stats.created++;
-  src.onended = () => { A.stats.ended++; try { src.disconnect(); a && a.disconnect(); b && b.disconnect(); c && c.disconnect(); d && d.disconnect(); } catch { /* already gone */ } };
+  const mine = src.context === ctx;      // offline renders (tests) are not counted: their voices never report back
+  if (mine) A.stats.created++;
+  src.onended = () => { if (mine) A.stats.ended++; try { src.disconnect(); a && a.disconnect(); b && b.disconnect(); c && c.disconnect(); d && d.disconnect(); } catch { /* already gone */ } };
 }
 // A reverb impulse made of decaying noise.
 export function makeIR(c, seconds, decay = 2.4, damp = 0.5) {
@@ -48,13 +49,13 @@ export function initAudio() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const c = new AC();
-    // buses -> master volume -> limiter (a fast compressor, then a soft clip that cannot pass 1.0) -> output
+    // buses -> master volume -> limiter (a fast compressor, then a soft clip that cannot pass 0.89, about -1 dBFS) -> output
     master = c.createGain(); master.gain.value = volMul;
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 8; comp.attack.value = 0.004; comp.release.value = 0.22;
     const pre = c.createGain(); pre.gain.value = 0.5;
     const clip = c.createWaveShaper(), N = 1024, curve = new Float32Array(N);
-    for (let i = 0; i < N; i++) { const x = (i / (N - 1) * 2 - 1) * 2, a = Math.abs(x); curve[i] = Math.sign(x) * (a <= 0.8 ? a : 0.8 + 0.18 * Math.tanh((a - 0.8) / 0.18)); }
+    for (let i = 0; i < N; i++) { const x = (i / (N - 1) * 2 - 1) * 2, a = Math.abs(x); curve[i] = Math.sign(x) * (a <= 0.7 ? a : 0.7 + 0.19 * Math.tanh((a - 0.7) / 0.19)); }
     clip.curve = curve;
     master.connect(comp); comp.connect(pre); pre.connect(clip); clip.connect(c.destination);
     for (const k of ['music', 'amb', 'sfx']) {
@@ -314,6 +315,11 @@ const raw = {
   loot: () => { noise(0.16, 0.2, 1500, 0.8, 'bandpass', 0.6, 0, 0.04); noise(0.1, 0.13, 2600, 1, 'bandpass', 1.3, 0.12, 0.03); tone(130, 0.07, 'sine', 0.07, 0.7, 0.05); },
   thud: (pos) => { if (!to(pos, 0.5)) return; tone(110, 0.1, 'sine', 0.16, 0.5, 0, 0.002); noise(0.05, 0.14, 1800, 1.5, 'bandpass', 0.6, 0, 0.001); },
   heart: (k = 1) => { k = typeof k === 'number' ? k : 1; tone(58, 0.13, 'sine', 0.3 * k, 0.7, 0, 0.01); tone(50, 0.16, 'sine', 0.22 * k, 0.7, 0.2, 0.01); },
+  // menus: a page turned when a screen opens, a softer one when it closes, a faint tick as the pointer crosses a button, a dull knock for "no"
+  uiOpen: () => { noise(0.16, 0.09, 2400, 0.8, 'bandpass', 1.8, 0, 0.04); noise(0.07, 0.05, 5200, 1.2, 'bandpass', 0.7, 0.07, 0.01); tone(196, 0.09, 'sine', 0.05, 1.3, 0, 0.01); },
+  uiClose: () => { noise(0.13, 0.07, 2800, 0.8, 'bandpass', 0.5, 0, 0.03); tone(165, 0.08, 'sine', 0.045, 0.75, 0, 0.01); },
+  uiHover: () => { tone(1700, 0.022, 'sine', 0.045, 0.9, 0, 0.001); },
+  uiDeny: () => { tone(140, 0.1, 'triangle', 0.1, 0.8, 0, 0.003); tone(105, 0.14, 'triangle', 0.09, 0.8, 0.09, 0.003); },
   whoosh: () => { noise(1.2, 0.3, 300, 0.7, 'bandpass', 6, 0, 0.5); noise(1.0, 0.12, 1800, 1, 'bandpass', 2.4, 0.1, 0.5); },
 };
 // Wrap every effect: nothing plays (or throws) without a running context; the same effect cannot stack
