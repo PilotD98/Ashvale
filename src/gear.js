@@ -249,7 +249,7 @@ on('instanceLoot', (d) => { const t = (d && d.tier) || 0; drop(G.player.level + 
 on('instanceClear', (d) => { const t = (d && d.tier) || 0; drop(G.player.level + 1 + t * 2, Math.min(3, t + 1), 1 + t); });
 
 // ---------------------------------------------------------------- inventory section
-const nm = (it) => `<span class="jn" style="color:${RARITY[it.rar].color}">${esc(it.name)}</span>`;
+const nm = (it) => `<span class="jn" data-r="${it.rar}" style="color:${RARITY[it.rar].color}">${esc(it.name)}</span>`;   // data-r: the colour-blind option marks rarity with pips (style.css)
 function compare(it) {
   const cur = J[it.slot]; if (!cur) return '<span class="dim">nothing worn in that slot</span>';
   const m = {}; for (const a of it.aff) m[a.k] = a.v; for (const a of cur.aff) m[a.k] = (m[a.k] || 0) - a.v;

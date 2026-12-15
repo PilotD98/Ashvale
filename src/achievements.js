@@ -349,12 +349,7 @@ function deedsHTML() {
 registerTab({ id: 'deeds', label: 'Deeds', key: 'O', html: deedsHTML });
 registerAction('deedCat', (c) => { viewCat = c; refreshPanel(); });
 registerAction('deedTitle', (id) => { A.title = id || null; A.noTitle = !id; shownTitle = null; refreshPanel(); });
-// O opens Deeds and L opens the Codex, like the built-in journal keys
-addEventListener('keydown', (e) => {
-  const tab = { KeyO: 'deeds', KeyL: 'codex' }[e.code];
-  if (!tab || e.repeat || !G.running || !G.player || G.player.dead || (G.ui && G.ui !== 'journal')) return;
-  openJournal(tab);
-});
+// (O opens Deeds and L opens the Codex: the key table in keys.js gives every journal tab with a `key` its own row)
 
 // ---------------------------------------------------------------- persistence
 function reset() { clearToasts(); parryT.length = killT.length = 0; lastGold = G.gold; hasPos = false; hurtN = 0; shownTitle = null; dirty = true; checkT = 0; }

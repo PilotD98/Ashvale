@@ -100,6 +100,21 @@ export function pointBlocked(x, y, z) {
   }
   return false;
 }
+// would a body of radius r standing at (x, z) touch any collider? (height is ignored: this is for feet)
+export function circleBlocked(x, z, r) {
+  const list = cells.get(ckey(Math.floor(x / CELL), Math.floor(z / CELL)));
+  if (!list) return false;
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (c.dead) continue;
+    if (c.t === 0) { const dx = x - c.x, dz = z - c.z, m = c.r + r; if (dx * dx + dz * dz < m * m) return true; }
+    else {
+      const dx = x - (x < c.x0 ? c.x0 : x > c.x1 ? c.x1 : x), dz = z - (z < c.z0 ? c.z0 : z > c.z1 ? c.z1 : z);
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+  }
+  return false;
+}
 // clear line of sight between two points (terrain and scenery both block)
 export function lineOfSight(a, b, step = 0.7) {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz);

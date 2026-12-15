@@ -10,6 +10,7 @@ import { damagePlayer, detectRange } from './player.js';
 import { onKill } from './logic.js';
 import { notify, floatText } from './ui.js';
 import { stat, models as extModels } from './ext.js';
+import { steer, steerFrame } from './steer.js';
 
 const V = new THREE.Vector3();
 const def0 = (e) => e.def;
@@ -237,9 +238,14 @@ function moveToward(e, tx, tz, spd, dt) {
   faceTo(e, tx, tz, dt);
 }
 
+// walk towards a point by way of steer.js: round walls, door frames, trees and pack-mates
+const ST = { x: 0, z: 0 };
+function pathToward(e, tx, tz, spd, dt) { steer(e, tx, tz, spd, dt, ST); moveToward(e, ST.x, ST.z, spd, dt); }
+
 // ------------------------------------------------------------ main enemy update
 export function updateEnemies(dt) {
   const P = G.player;
+  steerFrame();
   for (let i = respawnQueue.length - 1; i >= 0; i--) {
     const r = respawnQueue[i]; r.t -= dt;
     if (r.t <= 0 && Math.hypot(P.pos.x - r.x, P.pos.z - r.z) > 90) {
@@ -305,17 +311,17 @@ export function updateEnemies(dt) {
       } else if (e.state === 'chase') {
         if (distHome > 75) e.state = 'return';
         else if (def.ranged) {
-          if (d > def.range * 0.8) moveToward(e, P.pos.x, P.pos.z, spd, dt);
+          if (d > def.range * 0.8) pathToward(e, P.pos.x, P.pos.z, spd, dt);
           else if (d < 7) moveToward(e, e.pos.x - dx, e.pos.z - dz, spd * 0.8, dt);
           faceTo(e, P.pos.x, P.pos.z, dt, 3.5);
           // only draw when actually facing you with a clear shot; otherwise reposition
           const facing = Math.abs(wrapAngle(Math.atan2(dx, dz) - e.yaw)) < 0.3;
           const clear = canSee(e);
-          if (!clear) moveToward(e, P.pos.x, P.pos.z, spd, dt);
+          if (!clear && d <= def.range * 0.8) pathToward(e, P.pos.x, P.pos.z, spd, dt);
           if (d < def.range && e.cd <= 0 && e.atk <= 0 && facing && clear) { e.cd = (def.cd + Math.random() * 0.6) * (e.affix === 'frenzied' ? 0.6 : 1); e.atk = 1; e.atkHit = false; }
         } else {
           const reach = def.range + 0.35;
-          if (d > reach * 0.9) moveToward(e, P.pos.x, P.pos.z, spd, dt); else faceTo(e, P.pos.x, P.pos.z, dt);
+          if (d > reach * 0.9) pathToward(e, P.pos.x, P.pos.z, spd, dt); else faceTo(e, P.pos.x, P.pos.z, dt);
           // dire wolves spring from a distance instead of trotting into reach
           if (def.lunge && d > 4.5 && d < 10 && e.lungeCd <= 0 && e.atk <= 0 && e.slowT <= 0) {
             e.lungeCd = 4.5 + Math.random() * 3; e.kb.set(dx / d * 17, 0, dz / d * 17); e.atk = 1; e.atkHit = false; e.cd = def.cd; sfx.swing();
@@ -328,7 +334,7 @@ export function updateEnemies(dt) {
           }
         }
       } else if (e.state === 'return') {
-        moveToward(e, e.home.x, e.home.z, spd, dt);
+        pathToward(e, e.home.x, e.home.z, spd, dt);
         e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.2 * dt);
         if (distHome < 2) { e.state = 'idle'; e.hp = e.maxHp; }
         else if (d < def.aggro * 0.5 && distHome < 50 && !P.dead) e.state = 'chase';
@@ -373,8 +379,8 @@ export function updateEnemies(dt) {
     e.hitT = Math.max(0, e.hitT - dt / 0.35);
     // knockback
     if (e.kb.lengthSq() > 0.01) { e.pos.addScaledVector(e.kb, dt); e.kb.multiplyScalar(Math.exp(-5 * dt)); }
-    // separation
-    for (const o of G.enemies) {
+    // separation (pairs far from the player are not worth the checks)
+    if (d < 90) for (const o of G.enemies) {
       if (o === e || o.dead || o.type === 'dragon') continue;
       const sx = e.pos.x - o.pos.x, sz = e.pos.z - o.pos.z, sd = Math.hypot(sx, sz), m = def.radius + o.def.radius;
       if (sd < m && sd > 1e-4) { const push = (m - sd) * 0.5; e.pos.x += sx / sd * push; e.pos.z += sz / sd * push; }

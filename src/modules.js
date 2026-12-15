@@ -10,3 +10,12 @@ import './codex.js';
 import './achievements.js';
 import './settings.js';
 import './story.js';
+// interface and feel (3.1): each is independent of the others except through opts.js / keys.js / ext.js
+import './hudx.js';        // boss bar, enemy bars, hit marker, damage arcs, loot feed, lock-on, feel options
+import './map.js';         // minimap, full map with zoom / pins / fog of war, door markers
+import './saves.js';       // three save slots and the confirm box
+import './hints.js';       // onboarding cards, contextual tips, Help
+import './photo.js';       // photo mode
+import './controls.js';    // key rebinding rows
+import './gamepad.js';     // gamepad
+import './perf.js';        // adaptive resolution, lost-context message
