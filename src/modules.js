@@ -10,3 +10,10 @@ import './codex.js';
 import './achievements.js';
 import './settings.js';
 import './story.js';
+import './life.js';        // living world: shared plumbing (buffs, time, pathfinding)
+import './lifeModels.js';
+import './wildlife.js';
+import './townlife.js';    // daily schedules, villagers, wardens, travellers, village animals
+import './companion.js';   // Runa Crowfoot
+import './mount.js';       // the Ashvale stable and the mare
+import './activities.js';  // fishing, cooking, sitting, sleeping

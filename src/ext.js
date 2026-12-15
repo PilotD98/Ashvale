@@ -32,6 +32,7 @@
 //   jewel(item)  salvage(item, dust)  reforge(kind, item)                                           (gear.js)
 //   bookRead(id)  studied(enemyType)  met(npcId)                                                    (codex.js)
 //   deed(def, tier)                                                                                 (achievements.js)
+//   timeSkip(hours)  the clock jumped (sleeping, sitting)   rideBlocked(what)  an attack/spell/shout was tried in the saddle   (life*.js)
 const listeners = {};
 export function on(name, fn) { (listeners[name] || (listeners[name] = [])).push(fn); }
 export function emit(name, a, b) { const l = listeners[name]; if (l) for (let i = 0; i < l.length; i++) l[i](a, b); }
@@ -78,6 +79,11 @@ export function registerPauseItem(fn) { pauseItems.push(fn); }
 // DIALOGUE  registerSideWork(npcId, (npc, h) => options[]) adds conversation options to an NPC.
 // `h` carries the core's helpers: { node, bye, questOpt, done, has, trainNode, dialogue, openShop }.
 export const sideWorkers = {};
+// addDialogueMod((npc, node) => node | void) runs on every conversation node the core opens for an NPC, after the
+// NPC's own lines and side work are in. Change the node in place or return another (closed shops at night, a
+// follower's orders). Keep it cheap and leave the 'Farewell' option last.
+export const dialogueMods = [];
+export function addDialogueMod(fn) { dialogueMods.push(fn); }
 export function registerSideWork(npcId, fn) { (sideWorkers[npcId] || (sideWorkers[npcId] = [])).push(fn); }
 
 // WORLD

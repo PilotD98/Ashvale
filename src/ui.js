@@ -425,7 +425,7 @@ function renderControls(from) {
     <div><b>W A S D</b> Move</div><div><b>Mouse</b> Look</div><div><b>Shift</b> Sprint</div><div><b>Space</b> Jump</div>
     <div><b>Left Click</b> Attack (hold: power attack)</div><div><b>Right Click</b> Block (tap just before a hit: parry)</div><div><b>V / Left Alt</b> Sidestep</div><div><b>1 – 8</b> Hotbar spells & powers</div><div><b>Z</b> Shout</div><div><b>C / Ctrl</b> Sneak</div><div><b>P</b> Magic & hotbar</div>
     <div><b>E</b> Talk / Loot / Use</div><div><b>Q / R</b> Health / Magicka potion</div><div><b>I</b> Inventory</div><div><b>J</b> Quests</div>
-    <div><b>K</b> Skills & perk trees</div><div><b>M</b> Map (click a place to travel)</div><div><b>F5</b> Quick save</div><div><b>Esc</b> Pause</div></div>
+    <div><b>K</b> Skills & perk trees</div><div><b>M</b> Map (click a place to travel)</div><div><b>H</b> Whistle for your horse</div><div><b>X</b> Dismount</div><div><b>F</b> Fish at the water's edge (needs a rod)</div><div><b>F5</b> Quick save</div><div><b>Esc</b> Pause</div></div>
     <div class="menu"><button data-act="back" data-arg="${back}">Back</button></div></div>`, 'full dim');
   G.ui = from;
 }
