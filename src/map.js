@@ -12,7 +12,7 @@ import { on, registerHud, markers as extMarkers, registerAction, mapView } from 
 import { fastTravel } from './logic.js';
 import { closeUI, notify, esc } from './ui.js';
 import { pinnedTargets } from './track.js';
-import { O, onOpt, toggleRow } from './opts.js';
+import { O, onOpt, toggleRow, optRow } from './opts.js';
 import { addSettingsRow } from './settings.js';
 
 const SIZE = 640, K = SIZE / (WORLD_HALF * 2);           // map pixels per metre
@@ -220,7 +220,11 @@ registerHud((dt) => {
   if (placeT <= 0) { placeT = 0.5; const t = placeName(); if (t !== placeTxt) { placeTxt = t; document.getElementById('minimap-place').textContent = t; } }
 });
 onOpt((k) => { if (k === 'minimap') mmShown = null; });
+// the size option scales the corner map (and moves the hint card under it) through one CSS variable
+const applySize = () => document.documentElement.style.setProperty('--mm', O.mmSize);
+applySize(); onOpt(applySize);
 addSettingsRow(toggleRow('Interface', 'Minimap', 'minimap', 'A small map in the top left corner. Inside a delve it shows the rooms.', 'Shown', 'Hidden'));
+addSettingsRow(optRow('Interface', 'Minimap size', 'mmSize', [[0.8, 'Small'], [1, 'Normal'], [1.25, 'Large']]));
 addSettingsRow(toggleRow('Interface', 'Minimap turns with you', 'mapRotate', 'Off: north stays at the top.', 'Turns', 'North up'));
 
 // ---------------------------------------------------------------- the full map (journal tab)

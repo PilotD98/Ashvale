@@ -6,7 +6,7 @@ import { registerAction, actions } from './ext.js';
 
 const KEY = 'ashvale_qol_v1';
 export const DEFAULTS = {
-  minimap: true, mapRotate: true, bars: true, lootFeed: true, hints: true, captions: false,
+  minimap: true, mmSize: 1, trackerFold: false, mapRotate: true, bars: true, lootFeed: true, hints: true, captions: false,
   shake: 1, hitStop: true, assist: false, dmgDir: true,
   colourBlind: false, uiScale: 1, reduceMotion: false,
   adaptive: true, padSens: 1, padDead: 0.2, padInvert: false,

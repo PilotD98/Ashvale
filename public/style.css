@@ -251,8 +251,8 @@ button.mini { padding: 1px 7px; font-size: 12px; } button.mini.on { border-color
 /* interface size: the corner pieces and the panels scale; things pinned to world points do not */
 #bottom, #quest-tracker, #notifs, #compass, #clock, #minimap, #hintcard, #lootfeed, #bossbar, #target, #saveind, #panel > * { zoom: var(--ui, 1); }
 
-#minimap { position: absolute; left: 16px; top: 14px; width: 148px; }
-#minimap canvas { display: block; width: 148px; height: 148px; border-radius: 50%; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
+#minimap { position: absolute; left: 16px; top: 14px; width: calc(148px * var(--mm, 1)); }
+#minimap canvas { display: block; width: calc(148px * var(--mm, 1)); height: calc(148px * var(--mm, 1)); border-radius: 50%; box-shadow: 0 2px 10px rgba(0,0,0,.6); }
 #minimap-place { text-align: center; font-size: 12px; letter-spacing: 1px; color: var(--ink); text-shadow: 0 1px 3px #000; margin-top: 3px; min-height: 15px; white-space: nowrap; }
 .cm.quest { font-size: 12px; letter-spacing: .3px; }
 .cm.mk-door { color: #c9a0ff; }
@@ -312,7 +312,7 @@ button.mini { padding: 1px 7px; font-size: 12px; } button.mini.on { border-color
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* hint cards */
-#hintcard { position: absolute; left: 16px; top: 196px; width: 292px; padding: 10px 14px 9px; background: linear-gradient(90deg, rgba(22,18,12,.93), rgba(14,12,9,.8)); border: 1px solid var(--line); border-left: 3px solid var(--gold); box-shadow: 0 6px 20px rgba(0,0,0,.6);
+#hintcard { position: absolute; left: 16px; top: calc(48px + 148px * var(--mm, 1)); width: 292px; padding: 10px 14px 9px; background: linear-gradient(90deg, rgba(22,18,12,.93), rgba(14,12,9,.8)); border: 1px solid var(--line); border-left: 3px solid var(--gold); box-shadow: 0 6px 20px rgba(0,0,0,.6);
   opacity: 0; transform: translateX(-16px); transition: opacity .35s, transform .35s; }
 #hintcard.show { opacity: 1; transform: none; }
 #hintcard .ht { font-size: 12px; letter-spacing: 3px; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
@@ -370,7 +370,7 @@ body.rm #hud.lowhp #damage-flash { animation: none; } body.rm .notif, body.rm .l
 body.rm #hintcard, body.rm .lf, body.rm #bossbar, body.rm .bar > div { transition: none; transform: none; } body.rm #bossbar { transform: translateX(-50%); }
 
 @media (max-width: 980px), (max-height: 640px) {
-  #minimap { width: 118px; } #minimap canvas { width: 118px; height: 118px; } #hintcard { top: 160px; width: 250px; } #hintcard .hx { font-size: 13px; }
+  #minimap { width: calc(118px * var(--mm, 1)); } #minimap canvas { width: calc(118px * var(--mm, 1)); height: calc(118px * var(--mm, 1)); } #hintcard { top: calc(42px + 118px * var(--mm, 1)); width: 250px; } #hintcard .hx { font-size: 13px; }
   #quest-tracker { width: 240px; } #bossbar { top: 46px; } .title.small .logo { font-size: 34px; } .menu { margin-top: 12px; }
   .controls.keyref { max-height: 56vh; } .settings { max-height: 52vh; }
 }

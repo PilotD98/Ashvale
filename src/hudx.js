@@ -10,9 +10,9 @@ import { flash, burst } from './fx.js';
 import { sfx } from './audio.js';
 import { esc } from './ui.js';
 import { wrapAngle } from './util.js';
-import { O, onOpt, toggleRow, optRow } from './opts.js';
+import { O, onOpt, setOpt, toggleRow, optRow } from './opts.js';
 import { addSettingsRow } from './settings.js';
-import { bindAction, glyph } from './keys.js';
+import { bindAction, registerKey, glyph } from './keys.js';
 
 const hud = document.getElementById('hud');
 const mk = (id, html = '', parent = hud) => { const el = document.createElement('div'); el.id = id; el.innerHTML = html; parent.appendChild(el); return el; };
@@ -22,7 +22,7 @@ const V = new THREE.Vector3();
 function apply() {
   G.shakeMul = O.reduceMotion ? 0 : O.shake;
   G.noHitStop = !O.hitStop;
-  G.lootFeed = O.lootFeed;
+  G.lootFeed = O.lootFeed; G.trackerFold = O.trackerFold;
   document.body.classList.toggle('cb', O.colourBlind);
   document.body.classList.toggle('rm', O.reduceMotion);
   document.documentElement.style.setProperty('--ui', O.uiScale);
@@ -37,6 +37,11 @@ addSettingsRow(toggleRow('Combat', 'Damage direction', 'dmgDir', 'A red arc show
 addSettingsRow(optRow('Display', 'Interface size', 'uiScale', [[0.85, 'Small'], [1, 'Normal'], [1.15, 'Large'], [1.3, 'Huge']]));
 addSettingsRow(toggleRow('Display', 'Colour-blind markers', 'colourBlind', 'Foes are orange diamonds, friends blue, and jewelry rarity is written as well as coloured.'));
 addSettingsRow(toggleRow('Display', 'Reduced motion', 'reduceMotion', 'No camera shake, no pulsing or sliding in the interface.'));
+
+// fold the quest tracker down to one line (ui.js reads G.trackerFold); kept with the other options
+registerKey({ id: 'tracker', group: 'World', label: 'Fold or unfold the quest tracker', def: ['KeyN'] });
+bindAction('tracker', () => setOpt('trackerFold', !O.trackerFold));
+addSettingsRow(toggleRow('Interface', 'Quest tracker', 'trackerFold', 'Folded, it shows one line with the number of quests you follow.', 'Folded', 'Open'));
 
 // ---------------------------------------------------------------- boss bar
 const bossEl = mk('bossbar', '<div class="bn"></div><div class="bb"><div class="bf"></div><i style="left:33.3%"></i><i style="left:66.6%"></i></div><div class="bp"><div class="bpf"></div></div><div class="pips"></div>');

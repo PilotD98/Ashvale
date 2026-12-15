@@ -80,7 +80,7 @@ export function keyName(code) {
   return code;
 }
 // Gamepad glyphs for the actions a pad can do (see gamepad.js); shown instead of keys while a pad is in use.
-export const PAD = { interact: 'Ⓐ', jump: 'Ⓐ', dodge: 'Ⓑ', heal: 'Ⓧ', shout: 'Ⓨ', attack: 'RT', block: 'LT', sprint: 'L3', sneak: 'R3', lockon: 'RB', mana: 'D↓', map: 'Back', pause: 'Start', quests: 'D←', inventory: 'D→', hotbar: 'LB + Ⓐ Ⓑ Ⓧ Ⓨ', look: 'Right stick', forward: 'Left stick' };
+export const PAD = { interact: 'Ⓐ', jump: 'Ⓐ', dodge: 'Ⓑ', heal: 'Ⓧ', shout: 'Ⓨ', attack: 'RT', block: 'LT', sprint: 'L3', sneak: 'R3', lockon: 'RB', mana: 'D↓', map: 'Back', pause: 'Start', quests: 'D←', inventory: 'D→', hotbar: 'LB + Ⓐ–Ⓨ', look: 'Right stick', forward: 'Left stick' };
 // The label to show for an action right now: its first bound key, or the pad button while a pad is in use.
 export function glyph(id) {
   if (G.usingPad && PAD[id]) return PAD[id];

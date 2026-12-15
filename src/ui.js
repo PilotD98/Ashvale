@@ -110,9 +110,9 @@ function slowHUD(P) {
 
   // quest tracker: the quests pinned in the journal, main questlines first
   let qt = '';
-  const all = pinnedIds().sort(mainFirst), ids = all.slice(0, 5);
+  const all = pinnedIds().sort(mainFirst), ids = G.trackerFold ? [] : all.slice(0, 5);
   for (const id of ids) qt += `<div class="qt ${QUESTS[id].main ? 'main' : ''}"><div class="qn">${esc(QUESTS[id].title)}</div><div class="qo">◇ ${esc(questText(id))}</div></div>`;
-  if (all.length > ids.length) qt += `<div class="qt more"><div class="qo">and ${all.length - ids.length} more pinned</div></div>`;
+  if (all.length > ids.length) qt += `<div class="qt more"><div class="qo">${G.trackerFold ? `${all.length} quest${all.length > 1 ? 's' : ''} followed · ${glyph('tracker')} unfolds` : `and ${all.length - ids.length} more pinned`}</div></div>`;
   const bo = G.bounty, bd = bo && BOUNTIES.find(x => x.id === bo.id);
   if (bd) qt += `<div class="qt bounty"><div class="qn">Bounty: ${esc(bd.title)}</div><div class="qo">◇ ${bo.n >= bd.n ? 'Collect your pay at a bounty board.' : `${bo.n}/${bd.n} · ${esc(bd.where)}`}</div></div>`;
   setT('quest-tracker', qt);
@@ -246,7 +246,7 @@ export function openJournal(tab) {
 }
 
 function renderJournal() {
-  const tabs = [['skills', 'Skills', 'K'], ['magic', 'Magic', 'P'], ['inventory', 'Inventory', 'I'], ['quests', 'Quests', 'J'], ['map', 'Map', 'M'], ...extTabs.map(t => [t.id, t.label, t.key || ''])];
+  const tabs = [['skills', 'Skills'], ['magic', 'Magic'], ['inventory', 'Inventory'], ['quests', 'Quests'], ['map', 'Map'], ...extTabs.map(t => [t.id, t.label])].map(([id, n]) => [id, n, KEYS.some(k => k.id === id) ? glyph(id) : '']);   // the key shown is the one bound now
   const ext = extTabs.find(t => t.id === journalTab);
   let body = ext ? ext.html() : '';
   if (journalTab === 'inventory') body = invHTML();
