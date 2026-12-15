@@ -283,6 +283,7 @@ export function damagePlayer(amount, src, kind = 'melee') {
 export function startAttack() {
   const P = G.player;
   if (P.dead || P.blocking || P.atkCd > 0) return;
+  if (P.ride) { emit('rideBlocked', 'attack'); return; }   // no fighting from the saddle (mount.js)
   P.atkHold = 0;
 }
 export function releaseAttack() {
@@ -348,6 +349,7 @@ export function useHotbar(i) { const id = G.player.hotbar[i]; if (id) { const mp
 export function useAbility(id) {
   const P = G.player, A = ABILITIES[id];
   if (P.dead || !A) return;
+  if (P.ride) { emit('rideBlocked', 'spell'); return; }
   if (!P.spells[id]) { notify(`You haven't learned ${A.name}`, 'warn'); return; }
   if ((P.cds[id] || 0) > 0) { notify(`${A.name} is recharging (${Math.ceil(P.cds[id])}s)`, 'warn'); return; }
   if (A.school && P.castCd > 0) return;
@@ -504,6 +506,7 @@ function groundHit(origin, dir, maxD) {
 export function shout() {
   const P = G.player;
   if (P.dead) return;
+  if (P.ride) { emit('rideBlocked', 'shout'); return; }
   if (!G.flags.shout) { notify('You do not know any Words of Power', 'warn'); return; }
   if (P.shoutCd > 0) { notify(`Your Voice needs ${Math.ceil(P.shoutCd)}s to recover`, 'warn'); return; }
   P.shoutCd = shoutCooldown();
@@ -597,11 +600,11 @@ export function updatePlayer(dt) {
     const mv = new THREE.Vector3();
     if (K.KeyW) mv.add(F); if (K.KeyS) mv.sub(F); if (K.KeyD) mv.add(R); if (K.KeyA) mv.sub(R);
     const moving = mv.lengthSq() > 0;
-    P.blocking = G.mouse.right && P.sp > 0 && P.swingT <= 0;
+    P.blocking = G.mouse.right && P.sp > 0 && P.swingT <= 0 && !P.ride;
     P.blockT = P.blocking ? (P.blockT || 0) + dt : 0;   // how long the guard has been up (a fresh guard parries)
     let speed = 6 * (G.flags.stone === 'steed' ? 1.15 : 1) * stat('speedMul');
     if (type === 'heavy' && !hasPerk('conditioning')) speed *= 0.88;
-    const sprinting = K.ShiftLeft && moving && P.sp > 1 && !P.blocking && K.KeyW;
+    const sprinting = !P.ride && K.ShiftLeft && moving && P.sp > 1 && !P.blocking && K.KeyW;
     if (sprinting) {
       P.crouch = false; speed *= 1.75;
       P.sp -= 18 * (type === 'light' && hasPerk('windWalker') ? 0.6 : 1) * dt; P.spUseT = 0;
@@ -611,13 +614,15 @@ export function updatePlayer(dt) {
     const gy = ground(P.pos.x, P.pos.z);
     P.swimming = gy < WATER - 1.3;
     if (P.swimming) { speed *= 0.55; P.crouch = false; }
+    // P.ride = { speed, eye } while mounted (mount.js): the horse sets the pace and lifts the view; no sprint, jump, block or blows
+    if (P.ride) { speed = P.ride.speed; P.crouch = false; }
     if (moving) mv.normalize().multiplyScalar(speed);
     if (P.dodgeT > 0) mv.copy(P.dodgeDir).multiplyScalar(17);
     const acc = P.dodgeT > 0 ? 30 : P.onGround || P.swimming ? 12 : 3;
     P.vel.x += (mv.x - P.vel.x) * Math.min(1, acc * dt); P.vel.z += (mv.z - P.vel.z) * Math.min(1, acc * dt);
     P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt;
     resolveCollision(P.pos, 0.45);
-    if (K.Space && P.onGround && !P.swimming && P.sp > 5) { P.vy = 7.2; P.onGround = false; P.sp -= 5; P.spUseT = 0; K.Space = false; P.crouch = false; }
+    if (K.Space && P.onGround && !P.swimming && P.sp > 5 && !P.ride) { P.vy = 7.2; P.onGround = false; P.sp -= 5; P.spUseT = 0; K.Space = false; P.crouch = false; }
     P.vy -= 22 * dt; P.pos.y += P.vy * dt;
     const floor = P.swimming ? WATER - 1.35 : ground(P.pos.x, P.pos.z);
     if (P.pos.y <= floor) { if (!P.onGround && P.vy < -16) damagePlayer((-P.vy - 16) * 4, null, 'fall'); P.pos.y = floor; P.vy = 0; P.onGround = true; }
@@ -646,7 +651,7 @@ export function updatePlayer(dt) {
   const speed = Math.hypot(P.vel.x, P.vel.z), walking = P.onGround && speed > 2;
   P.bobT = (P.bobT || 0) + dt * speed * (P.crouch ? 1.1 : 1.6);
   const bob = walking ? Math.sin(P.bobT) * 0.045 * Math.min(1, speed / 6) : 0, bobX = walking ? Math.cos(P.bobT * 0.5) * 0.03 * Math.min(1, speed / 6) : 0;
-  P.eye = (P.eye ?? 1.7) + ((P.dead ? 0.4 : P.crouch ? 1.05 : 1.7) - (P.eye ?? 1.7)) * Math.min(1, dt * 10);
+  P.eye = (P.eye ?? 1.7) + ((P.dead ? 0.4 : P.crouch ? 1.05 : 1.7 + (P.ride ? P.ride.eye : 0)) - (P.eye ?? 1.7)) * Math.min(1, dt * 10);
   P.shake = Math.max(0, (P.shake || 0) - dt * 3.5); P.hurtKick = Math.max(0, (P.hurtKick || 0) - dt * 5);
   P.spinT = Math.max(0, (P.spinT || 0) - dt);
   const shk = Math.min(1, P.shake) * (G.shakeMul ?? 1), sh = shk * shk * 0.035, spin = P.spinT > 0 ? EASE.io(1 - P.spinT / 0.55) * Math.PI * 2 : 0;
@@ -673,7 +678,7 @@ export function updatePlayer(dt) {
     viewHand.material.opacity = P.castT > 0 ? P.castT / 0.35 : 0;
     viewHand.position.z = -0.62 - (P.castT > 0 ? Math.sin(P.castT / 0.35 * Math.PI) * 0.12 : 0);
     if (P.castT > 0) { rig.rotation.x -= Math.sin(P.castT / 0.35 * Math.PI) * 0.12; }
-    rig.visible = !P.dead; viewSword = rig;
+    rig.visible = !P.dead && !P.ride; viewSword = rig;
   }
   P.vel.y = 0;
 }

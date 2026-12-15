@@ -6,7 +6,7 @@ import { notify, banner, openDialogue, openShop, showVictory, refreshPanel } fro
 import { newPlayer, refreshWeaponLook, maxSp, hasPerk, skill, useSkill, unlockPerk, learnAbility, temper, weaponBase, armorBase } from './player.js';
 import { spawnAllEnemies, maybeSpawnDragon, spawnEnemy } from './entities.js';
 import { resetEvents } from './events.js';
-import { emit, stat, sideWorkers } from './ext.js';
+import { emit, stat, sideWorkers, dialogueMods } from './ext.js';
 import { ground } from './world.js';
 import { burst } from './fx.js';
 
@@ -308,7 +308,8 @@ function dialogue(n) {
   const d = n.talk ? n.talk(n, helpers()) : baseDialogue(n), extra = sideWork(n);
   for (const fn of sideWorkers[n.id] || []) extra.push(...(fn(n, helpers()) || []));
   if (extra.length) { const i = d.options.findIndex(o => /^(Farewell|Not now)/.test(o.label)); d.options.splice(i < 0 ? d.options.length : i, 0, ...extra); }
-  return d;
+  let out = d; for (const f of dialogueMods) out = f(n, out) || out;   // modules may adjust the node (see ext.js)
+  return out;
 }
 
 function baseDialogue(n) {

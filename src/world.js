@@ -90,6 +90,14 @@ function insert(c, minx, maxx, minz, maxz) {
 export function addCircle(x, z, r, h = 9) { const c = { t: 0, x, z, r, top: ground(x, z) + h }; insert(c, x - r, x + r, z - r, z + r); return c; }
 export function addBox(x, z, hw, hd, h = 7) { const c = { t: 1, x0: x - hw, x1: x + hw, z0: z - hd, z1: z + hd, top: ground(x, z) + h }; insert(c, c.x0, c.x1, c.z0, c.z1); return c; }
 
+// move a circle collider (walking villagers): it is re-filed in the grid only when it changes cell
+export function moveCircle(c, x, z) {
+  const same = Math.floor((c.x - c.r - 2) / CELL) === Math.floor((x - c.r - 2) / CELL) && Math.floor((c.x + c.r + 2) / CELL) === Math.floor((x + c.r + 2) / CELL) &&
+    Math.floor((c.z - c.r - 2) / CELL) === Math.floor((z - c.r - 2) / CELL) && Math.floor((c.z + c.r + 2) / CELL) === Math.floor((z + c.r + 2) / CELL);
+  if (!same) { for (const list of cells.values()) { const i = list.indexOf(c); if (i >= 0) list.splice(i, 1); } }
+  c.top += ground(x, z) - ground(c.x, c.z); c.x = x; c.z = z;
+  if (!same) insert(c, x - c.r, x + c.r, z - c.r, z + c.r);
+}
 // is a point inside solid scenery (building, tree trunk, rock, wall)?
 export function pointBlocked(x, y, z) {
   const list = cells.get(ckey(Math.floor(x / CELL), Math.floor(z / CELL)));
@@ -511,6 +519,7 @@ export function campfire(scene, x, z, color = 0xff7a2a, withLight = true) {
   const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.8, 6), mat(0xffe08a, { basic: true })); f2.position.set(x, y + 0.55, z); scene.add(f2); G.flames.push(f2);
   if (withLight) { const L = new THREE.PointLight(color, 40, 26, 2); L.position.set(x, y + 2, z); scene.add(L); G.lights.push({ l: L, base: 40 }); }
   addCircle(x, z, 1.0, 0.6);
+  (G.campfires || (G.campfires = [])).push({ x, z });   // modules hang cooking and resting on every fire
 }
 
 export function chestMesh(scene, x, z, rotY = 0) {
