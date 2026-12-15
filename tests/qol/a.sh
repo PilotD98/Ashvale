@@ -1,0 +1,1 @@
+python3 -u qt.py "__mods.LG.startQuest('main'); 1" t1.js KEY:Backspace t2.js "__mods.EXT.actions.settings(); 1" 'CLICK:[data-act="setPage"][data-arg="Interface"]' 'CLICK:[data-act="qolOpt"][data-arg="mapRotate:false"]' "back(); 1" t3.js t4.js KEY:n "__step(4,0.05,false); [__G.trackerFold, document.getElementById('quest-tracker').textContent]" KEY:n > a.log 2>&1

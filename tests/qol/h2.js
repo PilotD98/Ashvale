@@ -1,0 +1,6 @@
+(() => { const { G, P, step, enter, god } = T; back(); enter('depths'); god(); step(20);
+  const r = (id) => { const e = document.getElementById(id); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); };
+  const K = G.instance.def.K, nav = K.nav, c = nav.nodes[0], a = nav.nodes[1], b = nav.nodes[2], S = __mods.steer, cb = (x, z) => !S.pathClear(x, z, x, z + 0.5, 0.4);
+  const dx = (b.x - a.x) / Math.hypot(b.x - a.x, b.z - a.z), dz = (b.z - a.z) / Math.hypot(b.x - a.x, b.z - a.z);
+  return { delveHud: r('delve-hud'), bossbar: r('bossbar'), compass: r('compass'), minimap: r('minimap'), hintcard: r('hintcard'), boss: !!__mods.hudx.currentBoss(),
+    piece1: { c: [c.x - K.ox, c.z - K.oz], a: [a.x - K.ox, a.z - K.oz], b: [b.x - K.ox, b.z - K.oz], grp: [c.grp, a.grp, b.grp], tgt: [b.x + dx * 2.5 - K.ox, b.z + dz * 2.5 - K.oz], tgtInRegion: K.regions.some(r => b.x + dx * 2.5 - K.ox >= r.x0 && b.x + dx * 2.5 - K.ox <= r.x1 && b.z + dz * 2.5 - K.oz >= r.z0 && b.z + dz * 2.5 - K.oz <= r.z1), regions: K.regions.slice(0, 4).map(r => [r.x0, r.x1, r.z0, r.z1]), edgesB: nav.edges[2].map(j => [nav.nodes[j].x - K.ox, nav.nodes[j].z - K.oz]) } }; })()
